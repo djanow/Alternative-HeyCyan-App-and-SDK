@@ -19,6 +19,7 @@ import com.custom.agent.ui.AgentActivity
 import com.fersaiyan.cyanbridge.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -33,6 +34,9 @@ class AgentWakeService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var engine: AgentVoiceEngine? = null
     private var started = false
+    private var dictation = false
+    private var stopAfterDictation = false
+    private var dictationTimeout: Job? = null
     private lateinit var core: AgentCore
 
     override fun onCreate() {
@@ -49,24 +53,30 @@ class AgentWakeService : Service() {
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_START) {
+            dictation = false
+            stopAfterDictation = false
             core.prefs.setWakeWordEnabled(true)
+        } else if (intent?.action == ACTION_DICTATE) {
+            stopAfterDictation = !core.prefs.wakeWordEnabled.value
         } else if (intent == null && !core.prefs.wakeWordEnabled.value) {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (!core.prefs.wakeWordEnabled.value) {
+        if (!core.prefs.wakeWordEnabled.value && intent?.action != ACTION_DICTATE) {
             stopSelf()
             return START_NOT_STICKY
         }
         startListening()
-        return START_STICKY
+        if (intent?.action == ACTION_DICTATE) beginDictation()
+        return if (stopAfterDictation) START_NOT_STICKY else START_STICKY
     }
 
     private fun startListening() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             AgentLogStore.error("Permission microphone manquante pour le wake word")
             AgentServiceStatus.update(false, "Permission microphone requise")
-            core.prefs.setWakeWordEnabled(false)
+            if (!dictation) core.prefs.setWakeWordEnabled(false)
+            dictation = false
             stopSelf()
             return
         }
@@ -80,11 +90,16 @@ class AgentWakeService : Service() {
         )
         val listener = object : AgentVoiceEngine.Listener {
             override fun onWake() {
-                AgentServiceStatus.update(true, "Mot-clé détecté — dites votre commande")
-                updateNotification("Mot-clé détecté — dites votre commande")
+                dictationTimeout?.cancel()
+                dictationTimeout = null
+                val message = if (dictation) "Dictée en cours — parlez" else "Mot-clé détecté — dites votre commande"
+                AgentServiceStatus.update(true, message)
+                updateNotification(message)
             }
 
             override fun onCommand(text: String, durationMs: Long) {
+                dictationTimeout?.cancel()
+                dictationTimeout = null
                 AgentServiceStatus.update(true, "Commande : ${text.take(60)}")
                 updateNotification("Commande : ${text.take(60)}")
                 handleCommand(text, durationMs)
@@ -105,18 +120,54 @@ class AgentWakeService : Service() {
         AgentLogStore.info("Service de wake word démarré")
     }
 
+    private fun beginDictation() {
+        val active = engine
+        if (active == null) {
+            AgentLogStore.error("Moteur vocal indisponible pour la dictée")
+            dictation = false
+            stopSelf()
+            return
+        }
+        dictation = true
+        active.dictateNext()
+        AgentServiceStatus.update(true, "Dictez votre note…")
+        updateNotification("Dictez votre note…")
+        dictationTimeout?.cancel()
+        dictationTimeout = serviceScope.launch {
+            delay(15_000)
+            if (!dictation) return@launch
+            dictation = false
+            AgentLogStore.warn("Aucune dictée détectée")
+            if (stopAfterDictation) {
+                stopListening("Aucune dictée détectée")
+                stopSelf()
+            } else {
+                AgentServiceStatus.update(true, "Écoute hors-ligne active — dites « ${core.prefs.wakePhrase.value} »")
+                updateNotification("Écoute hors-ligne active — dites « ${core.prefs.wakePhrase.value} »")
+            }
+        }
+    }
+
     private fun handleCommand(text: String, durationMs: Long) {
         serviceScope.launch {
-            AgentLogStore.add("VOICE", "Commande reconnue : $text")
-            if (core.prefs.transcriptionEnabled.value) {
-                runCatching { core.repository.saveVoiceTranscript(text, durationMs) }
+            val isDictation = dictation
+            dictation = false
+            AgentLogStore.add("VOICE", if (isDictation) "Dictée reconnue : $text" else "Commande reconnue : $text")
+            var saved = false
+            if (isDictation || core.prefs.transcriptionEnabled.value) {
+                saved = runCatching { core.repository.saveVoiceTranscript(text, durationMs) }
                     .onFailure { AgentLogStore.error("Note vocale non enregistrée", it) }
+                    .isSuccess
             }
-            val answer = runCatching { core.runner.run(text) }
-                .getOrElse { error ->
-                    AgentLogStore.error("Commande en échec", error)
-                    "Désolé, la commande a échoué."
-                }
+            val answer = if (isDictation) {
+                if (saved) "Note enregistrée." else "Impossible d'enregistrer la note."
+            } else {
+                runCatching { core.runner.run(text) }
+                    .getOrElse { error ->
+                        AgentLogStore.error("Commande en échec", error)
+                        "Désolé, la commande a échoué."
+                    }
+            }
             AgentServiceStatus.update(true, "Réponse prête")
             updateNotification("Réponse prête")
             if (core.prefs.autoSpeakEnabled.value) {
@@ -124,6 +175,11 @@ class AgentWakeService : Service() {
                 runCatching { core.speaker.speak(answer, core.prefs.ttsLanguage.value) }
                 delay(350)
                 engine?.setPaused(false)
+            }
+            if (isDictation && stopAfterDictation) {
+                stopListening("Note enregistrée")
+                stopSelf()
+                return@launch
             }
             if (engine?.isRunning() == true) {
                 AgentServiceStatus.update(true, "Écoute hors-ligne active — dites « ${core.prefs.wakePhrase.value} »")
@@ -133,6 +189,8 @@ class AgentWakeService : Service() {
     }
 
     override fun onDestroy() {
+        dictationTimeout?.cancel()
+        dictationTimeout = null
         engine?.stop()
         engine = null
         serviceScope.cancel()
@@ -145,6 +203,9 @@ class AgentWakeService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun stopListening(message: String) {
+        dictation = false
+        dictationTimeout?.cancel()
+        dictationTimeout = null
         engine?.stop()
         engine = null
         started = false
@@ -201,6 +262,7 @@ class AgentWakeService : Service() {
 
     companion object {
         const val ACTION_START = "com.custom.agent.action.START"
+        const val ACTION_DICTATE = "com.custom.agent.action.DICTATE"
         const val ACTION_STOP = "com.custom.agent.action.STOP"
         private const val CHANNEL_ID = "custom_agent_wake"
         private const val NOTIFICATION_ID = 4817

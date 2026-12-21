@@ -111,6 +111,7 @@ private fun AgentScreen() {
 
     var selectedTab by remember { mutableStateOf(0) }
     var importing by remember { mutableStateOf(false) }
+    var pendingDictation by remember { mutableStateOf(false) }
     var deviceStatus by remember { mutableStateOf(core.tools.glassesStatus()) }
 
     val permissions = remember {
@@ -124,15 +125,22 @@ private fun AgentScreen() {
         val microphone = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         if (microphone) {
-            if (prefs.wakeWordEnabled.value) {
+            if (pendingDictation) {
+                pendingDictation = false
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, AgentWakeService::class.java).setAction(AgentWakeService.ACTION_DICTATE),
+                )
+            } else if (prefs.wakeWordEnabled.value) {
                 ContextCompat.startForegroundService(
                     context,
                     Intent(context, AgentWakeService::class.java).setAction(AgentWakeService.ACTION_START),
                 )
             }
         } else {
+            pendingDictation = false
             prefs.setWakeWordEnabled(false)
-            AgentLogStore.error("Permission microphone refusée : wake word désactivé")
+            AgentLogStore.error("Permission microphone refusée : wake word et dictée désactivés")
         }
     }
     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -144,6 +152,22 @@ private fun AgentScreen() {
                     .onFailure { AgentLogStore.error("Import du modèle impossible", it) }
                 importing = false
             }
+        }
+    }
+
+    fun startDictation() {
+        val missing = permissions.filter {
+            ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isNotEmpty()) {
+            pendingDictation = true
+            permissionLauncher.launch(missing.toTypedArray())
+        } else {
+            pendingDictation = false
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, AgentWakeService::class.java).setAction(AgentWakeService.ACTION_DICTATE),
+            )
         }
     }
 
@@ -222,6 +246,7 @@ private fun AgentScreen() {
                                 AgentLogStore.add("TOOL", result.describe())
                             }
                         },
+                        onDictate = { startDictation() },
                     )
                     1 -> ModelsTab(
                         localPath = localPath,
@@ -338,6 +363,7 @@ private fun ControlsTab(
     webhookToken: String,
     onWebhookTokenChange: (String) -> Unit,
     onTestStatus: () -> Unit,
+    onDictate: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
         SectionTitle("Réactivité")
@@ -369,6 +395,13 @@ private fun ControlsTab(
             "La réponse courte est lue dans les haut-parleurs des lunettes ou du téléphone.",
             autoSpeakEnabled,
             onAutoSpeakChange,
+        )
+        OutlinedButton(onClick = onDictate) {
+            Text("Dicter une note maintenant")
+        }
+        Text(
+            "Le prochain énoncé est transcrit et enregistré comme note nommée, sans mot-clé.",
+            style = MaterialTheme.typography.bodySmall,
         )
         Spacer(Modifier.height(8.dp))
 

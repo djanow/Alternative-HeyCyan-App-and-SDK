@@ -80,6 +80,12 @@ désactive proprement l'interrupteur et l'écrit dans le journal.
 
 ## Installer un VLM local
 
+L'OCR auto est aussi branché sur les photos du flux de questions lunettes d'origine par
+`AgentPhotoHooks.onPhotoReady` : l'image est copiée dans `files/agent_photos/` et océrisée
+en arrière-plan, sans retarder la question. Un bouton **Dicter une note maintenant**
+demande au service de capturer la prochaine phrase sans mot-clé, de l'enregistrer comme note
+nommée puis de rendre la main (au wake word s'il était actif, sinon le service s'arrête).
+
 L'APK ne contient aucun poids de VLM (pour ne pas dépasser plusieurs centaines de Mo).
 Sur le téléphone :
 
@@ -121,7 +127,9 @@ APK téléphone. Sur une machine chargée, limiter la mémoire :
   -Pkotlin.compiler.execution.strategy=in-process
 ```
 
-Le build de release utilise `keystore.properties` à la racine de `android/CyanBridge` :
+La release fournie dans `artifacts/` est construite avec `-PreleaseWithoutNpu=true` : le
+runtime NPU Qualcomm/QAIRT n'était pas disponible sur la machine de build, donc seuls les
+chemins CPU/GPU sont embarqués. Le build de release utilise `keystore.properties` à la racine de `android/CyanBridge` :
 
 ```properties
 storeFile=fork-release.jks
@@ -144,7 +152,8 @@ aapt2 dump badging app/build/outputs/apk/debug/app-debug.apk | grep -E 'package:
 Les tests ajoutés couvrent le parseur d'appels d'outils (direct, OpenAI, fences, JSON
 invalide), le nommage automatique des notes et la validation du registre.
 
-Limites connues de cette première fourche : la dictée Vosk est française ; le VLM local
+Limites connues de cette première fourche : la dictée Vosk est française ; la release
+livrée n'a pas le runtime NPU ; le VLM local
 n'est pas un modèle de tool-calling spécialisé et peut produire des appels imparfaits (le
 parseur tolérant et le mode déterministe atténuent ce point) ; l'application n'a pas été
 testée sur lunettes physiques dans cet environnement (aucun appareil ADB connecté) ; la

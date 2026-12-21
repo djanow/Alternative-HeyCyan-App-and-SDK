@@ -32,6 +32,7 @@ class AgentVoiceEngine(
 
     @Volatile private var running = false
     @Volatile private var paused = false
+    @Volatile private var dictateRequested = false
     @Volatile private var record: AudioRecord? = null
     private var thread: Thread? = null
 
@@ -49,9 +50,16 @@ class AgentVoiceEngine(
         paused = value
     }
 
+    /** Captures the next phrase as a note, without waiting for the wake word. */
+    fun dictateNext() {
+        dictateRequested = true
+        paused = false
+    }
+
     fun stop() {
         running = false
         paused = false
+        dictateRequested = false
         runCatching { record?.stop() }
         runCatching { thread?.join(3_000) }
         thread = null
@@ -99,7 +107,23 @@ class AgentVoiceEngine(
                 val speech = vad.isSpeech(buffer, read)
                 when (state) {
                     State.WAKE -> {
-                        if (speech) {
+                        if (speech && dictateRequested) {
+                            dictateRequested = false
+                            AgentLogStore.info("Dictée de note démarrée")
+                            listener.onWake()
+                            command?.close()
+                            val dictation = Recognizer(model, SAMPLE_RATE.toFloat())
+                            command = dictation
+                            while (preRoll.isNotEmpty()) {
+                                val frame = preRoll.removeFirst()
+                                dictation.acceptWaveForm(frame, frame.size)
+                            }
+                            dictation.acceptWaveForm(buffer, read)
+                            state = State.COMMAND
+                            commandStartedAt = now
+                            lastSpeechAt = now
+                            commandSpeechFrames = 1
+                        } else if (speech) {
                             val currentWake = wake ?: break
                             while (preRoll.isNotEmpty()) {
                                 val frame = preRoll.removeFirst()

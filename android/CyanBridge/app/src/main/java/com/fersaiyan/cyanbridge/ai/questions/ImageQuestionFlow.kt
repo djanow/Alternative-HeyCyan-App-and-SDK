@@ -1,5 +1,6 @@
 package com.fersaiyan.cyanbridge.ai.questions
 
+import com.custom.agent.vision.AgentPhotoHooks
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
@@ -264,6 +265,7 @@ internal class ImageQuestionFlow(
         source: ImageQuestionSource,
         transferDurationMs: Long,
     ) {
+        AgentPhotoHooks.onPhotoReady(env.appContext, imagePath)
         pendingPhotoSink?.let { sink ->
             // A decide-once question asked for this photo; it answers in its own conversation.
             pendingPhotoSink = null
