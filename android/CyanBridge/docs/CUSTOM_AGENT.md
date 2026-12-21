@@ -149,8 +149,9 @@ L'APK de debug est signé avec la clé de debug standard (ou la clé de release 
 aapt2 dump badging app/build/outputs/apk/debug/app-debug.apk | grep -E 'package:|launchable-activity|native-code'
 ```
 
-Les tests ajoutés couvrent le parseur d'appels d'outils (direct, OpenAI, fences, JSON
-invalide), le nommage automatique des notes et la validation du registre.
+Les 11 tests ajoutés couvrent le parseur d'appels d'outils (direct, OpenAI, fences,
+JSON invalide), le nommage automatique des notes, la validation du registre, la liste exacte
+des six outils et le contrat HTTP du VLM distant OpenAI-compatible (serveur local de test).
 
 Limites connues de cette première fourche : la dictée Vosk est française ; la release
 livrée n'a pas le runtime NPU ; le VLM local
