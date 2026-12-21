@@ -89,6 +89,29 @@ class AgentRepository(
         return id
     }
 
+    suspend fun saveSceneMemory(description: String, imagePath: String): Long {
+        val named = AgentNoteNaming.forNote(null, description, "scene,vision,auto")
+        val id = dao.insertNote(
+            AgentNoteEntity(
+                title = named.title,
+                content = description.trim(),
+                summary = named.summary,
+                type = "SCENE",
+                tags = "scene,vision,auto",
+                source = "vision",
+                imagePath = imagePath,
+            )
+        )
+        backend?.enqueueUpsert(
+            text = description.trim(),
+            kind = "scene",
+            source = "vision",
+            clientId = "phone-scene-$id",
+            metadata = mapOf("imagePath" to imagePath, "title" to named.title),
+        )
+        return id
+    }
+
     suspend fun saveOcr(imagePath: String, text: String, noteId: Long? = null): Long {
         val id = dao.insertOcr(AgentOcrEntity(imagePath = imagePath, text = text, noteId = noteId))
         if (text.isNotBlank()) {

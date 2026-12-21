@@ -95,6 +95,7 @@ private fun AgentScreen() {
     val journalEnabled by prefs.journalEnabled.collectAsState()
     val gestureEnabled by prefs.gestureEnabled.collectAsState()
     val faceMemoryEnabled by prefs.faceMemoryEnabled.collectAsState()
+    val sceneMemoryEnabled by prefs.sceneMemoryEnabled.collectAsState()
     val autoSpeakEnabled by prefs.autoSpeakEnabled.collectAsState()
     val wakePhrase by prefs.wakePhrase.collectAsState()
     val ttsLanguage by prefs.ttsLanguage.collectAsState()
@@ -169,6 +170,7 @@ private fun AgentScreen() {
             prefs.setJournalEnabled(false)
             prefs.setGestureEnabled(false)
             prefs.setFaceMemoryEnabled(false)
+            prefs.setSceneMemoryEnabled(false)
             AgentLogStore.error("Permission microphone refusée : wake word, journal et dictée désactivés")
         }
     }
@@ -207,7 +209,7 @@ private fun AgentScreen() {
     fun stopGestures() {
         prefs.setGestureEnabled(false)
         pendingGesture = false
-        if (!prefs.faceMemoryEnabled.value) {
+        if (!prefs.faceMemoryEnabled.value && !prefs.sceneMemoryEnabled.value) {
             context.startService(
                 Intent(context, AgentGestureService::class.java).setAction(AgentGestureService.ACTION_STOP),
             )
@@ -234,7 +236,34 @@ private fun AgentScreen() {
     fun stopFaceMemory() {
         prefs.setFaceMemoryEnabled(false)
         pendingGesture = false
-        if (!prefs.gestureEnabled.value) {
+        if (!prefs.gestureEnabled.value && !prefs.sceneMemoryEnabled.value) {
+            context.startService(
+                Intent(context, AgentGestureService::class.java).setAction(AgentGestureService.ACTION_STOP),
+            )
+        }
+    }
+
+    fun startSceneMemory() {
+        val missing = permissions.filter {
+            ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+        }
+        prefs.setSceneMemoryEnabled(true)
+        if (missing.isNotEmpty()) {
+            pendingGesture = true
+            permissionLauncher.launch(missing.toTypedArray())
+        } else {
+            pendingGesture = false
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, AgentGestureService::class.java).setAction(AgentGestureService.ACTION_START),
+            )
+        }
+    }
+
+    fun stopSceneMemory() {
+        prefs.setSceneMemoryEnabled(false)
+        pendingGesture = false
+        if (!prefs.gestureEnabled.value && !prefs.faceMemoryEnabled.value) {
             context.startService(
                 Intent(context, AgentGestureService::class.java).setAction(AgentGestureService.ACTION_STOP),
             )
@@ -349,6 +378,8 @@ private fun AgentScreen() {
                         onGestureChange = { enabled -> if (enabled) startGestures() else stopGestures() },
                         faceMemoryEnabled = faceMemoryEnabled,
                         onFaceMemoryChange = { enabled -> if (enabled) startFaceMemory() else stopFaceMemory() },
+                        sceneMemoryEnabled = sceneMemoryEnabled,
+                        onSceneMemoryChange = { enabled -> if (enabled) startSceneMemory() else stopSceneMemory() },
                         wakePhrase = wakePhrase,
                         onWakePhraseChange = prefs::setWakePhrase,
                         ttsLanguage = ttsLanguage,
@@ -504,6 +535,8 @@ private fun ControlsTab(
     onGestureChange: (Boolean) -> Unit,
     faceMemoryEnabled: Boolean,
     onFaceMemoryChange: (Boolean) -> Unit,
+    sceneMemoryEnabled: Boolean,
+    onSceneMemoryChange: (Boolean) -> Unit,
     wakePhrase: String,
     onWakePhraseChange: (String) -> Unit,
     ttsLanguage: String,
@@ -549,6 +582,12 @@ private fun ControlsTab(
             "Enrôlement local automatique des visages ; résumé par personne, oubli après 30 jours si la personne n’est pas nommée. Aucune image ne quitte le téléphone.",
             faceMemoryEnabled,
             onFaceMemoryChange,
+        )
+        SwitchRow(
+            "Mémoire des scènes (VLM)",
+            "Toutes les 60 s, une image est décrite par le VLM (local ou PC) et enregistrée comme souvenir « SCENE » avec l’image. Nécessite un VLM configuré.",
+            sceneMemoryEnabled,
+            onSceneMemoryChange,
         )
         AgentField(wakePhrase, onWakePhraseChange, "Mot-clé (ex. hey cyan)")
         AgentField(ttsLanguage, onTtsLanguageChange, "Langue TTS (ex. fr)")

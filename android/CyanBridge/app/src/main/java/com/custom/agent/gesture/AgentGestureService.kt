@@ -18,6 +18,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.custom.agent.AgentCore
 import com.custom.agent.core.AgentLogStore
+import com.custom.agent.storage.AgentModelStore
 import com.custom.agent.ui.AgentActivity
 import com.custom.agent.voice.AgentWakeService
 import com.fersaiyan.cyanbridge.R
@@ -36,7 +37,10 @@ import com.google.mediapipe.tasks.vision.imageembedder.ImageEmbedder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import java.io.File
+import java.io.FileOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -54,7 +58,9 @@ class AgentGestureService : Service() {
     private var faceDetector: FaceDetector? = null
     private var imageEmbedder: ImageEmbedder? = null
     private val faceStore by lazy { AgentFaceStore(applicationContext) }
+    private val sceneBusy = AtomicBoolean(false)
     private var lastFaceAt = 0L
+    private var lastSceneAt = 0L
     private var started = false
     private var lastGesture: HandGesture? = null
     private var lastGestureAt = 0L
@@ -70,11 +76,14 @@ class AgentGestureService : Service() {
         if (intent?.action == ACTION_STOP) {
             core.prefs.setGestureEnabled(false)
             core.prefs.setFaceMemoryEnabled(false)
+            core.prefs.setSceneMemoryEnabled(false)
             stopGesture("Arrêté")
             stopSelf()
             return START_NOT_STICKY
         }
-        if (!core.prefs.gestureEnabled.value && !core.prefs.faceMemoryEnabled.value) {
+        if (!core.prefs.gestureEnabled.value && !core.prefs.faceMemoryEnabled.value &&
+            !core.prefs.sceneMemoryEnabled.value
+        ) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -147,6 +156,7 @@ class AgentGestureService : Service() {
                 classifier.classify(landmarks, SystemClock.elapsedRealtime())?.let(::onGesture)
             }
             if (core.prefs.faceMemoryEnabled.value) maybeProcessFace(bitmap, SystemClock.elapsedRealtime())
+            if (core.prefs.sceneMemoryEnabled.value) maybeCaptureScene(bitmap, SystemClock.elapsedRealtime())
         } catch (error: Throwable) {
             AgentLogStore.warn("Analyse de geste impossible : ${error.message}")
         } finally {
@@ -156,6 +166,39 @@ class AgentGestureService : Service() {
         }
     }
 
+
+
+    private fun maybeCaptureScene(bitmap: Bitmap, now: Long) {
+        if (now - lastSceneAt < 60_000L || !core.vlm.available()) return
+        if (!sceneBusy.compareAndSet(false, true)) return
+        lastSceneAt = now
+        val file = File(AgentModelStore.photoDirectory(this), "scene_$now.jpg")
+        val saved = runCatching {
+            FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+        }.getOrDefault(false)
+        if (!saved) {
+            sceneBusy.set(false)
+            return
+        }
+        scope.launch {
+            try {
+                val description = core.vlm.complete(
+                    prompt = "Décris en une phrase ce que tu vois maintenant, et cite les personnes ou objets importants. N'invente rien.",
+                    imagePath = file.absolutePath,
+                    systemPrompt = "Tu es Édit. Tu observes une scène via les lunettes de Jean-Marc et tu la mémorises pour lui. Sois factuelle, brève, en français.",
+                    maxTokens = 220,
+                )
+                if (description.isNotBlank()) {
+                    core.repository.saveSceneMemory(description, file.absolutePath)
+                    AgentLogStore.info("Scène mémorisée : ${description.take(100)}")
+                }
+            } catch (error: Throwable) {
+                AgentLogStore.warn("Mémoire de scène impossible : ${error.message}")
+            } finally {
+                sceneBusy.set(false)
+            }
+        }
+    }
 
     private fun maybeProcessFace(bitmap: Bitmap, now: Long) {
         if (now - lastFaceAt < 2_000L) return
@@ -277,6 +320,7 @@ class AgentGestureService : Service() {
         AgentGestureStatus.update(false, message)
         core.prefs.setGestureEnabled(false)
         core.prefs.setFaceMemoryEnabled(false)
+        core.prefs.setSceneMemoryEnabled(false)
         stopGesture(message)
         stopSelf()
     }
@@ -300,6 +344,7 @@ class AgentGestureService : Service() {
 
     override fun onDestroy() {
         stopGesture("Arrêté")
+        scope.cancel()
         super.onDestroy()
     }
 

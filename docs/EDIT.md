@@ -61,6 +61,9 @@ bouton, batterie, OTA) reste intact ; Édit est la couche agent/voix/mémoire aj
   - balayage droit : « lis ce que je vois » (photo + OCR).
 - **OCR auto** : branché sur les photos du flux d'origine et sur `capture_photo`, avec note
   nommée associée.
+- **Mémoire des scènes** : quand le service vision tourne et qu'un VLM est configuré, une image
+  est décrite toutes les 60 s par le VLM (local ou PC) puis enregistrée comme note `SCENE`
+  avec l'image, et poussée dans la mémoire PC.
 - **Mémoire des personnes** : quand la caméra des lunettes tourne, MediaPipe Face Detector
   repère les visages et MobileNetV3 les transforme en embeddings locaux ; une personne
   inconnue est enrôlée automatiquement, son résumé (`vue N fois, dernière apparition…`) est
@@ -86,9 +89,9 @@ bouton, batterie, OTA) reste intact ; Édit est la couche agent/voix/mémoire aj
   (ou un fine‑tuning de voix) sur le téléphone ; non intégré dans ce lot.
 - **Mémoire visuelle et visages** : l'enrôlement local automatique et l'oubli à 30 jours sont
   câblés, mais l'embedding de visage est un MobileNetV3 générique (qualité d'identité
-  inférieure à ArcFace/FaceNet) ; le nommage manuel d'une personne et la description de scène
-  par le VLM restent à ajouter. Aucune image de visage n'est envoyée au PC, seul le résumé
-  textuel l'est.
+  inférieure à ArcFace/FaceNet) ; le nommage manuel d'une personne reste à ajouter. Aucune
+  image de visage n'est envoyée au PC, seul le résumé textuel l'est ; les images de scène,
+  elles, partent au VLM PC si le mode distant est actif.
 - **Contrôle des apps/notifications** : les outils agenda sont là ; l'accès aux notifications
   et le pilotage d'apps via l'accessibilité existante de CyanBridge restent à relier à Édit.
 - **OpenCV** : les gestes utilisent MediaPipe Hand Landmarker et de la géométrie Kotlin,

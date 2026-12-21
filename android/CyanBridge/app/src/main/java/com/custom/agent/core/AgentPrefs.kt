@@ -18,6 +18,7 @@ class AgentPrefs(context: Context) {
     val journalEnabled = MutableStateFlow(prefs.getBoolean(KEY_JOURNAL, false))
     val gestureEnabled = MutableStateFlow(prefs.getBoolean(KEY_GESTURE, false))
     val faceMemoryEnabled = MutableStateFlow(prefs.getBoolean(KEY_FACE_MEMORY, false))
+    val sceneMemoryEnabled = MutableStateFlow(prefs.getBoolean(KEY_SCENE_MEMORY, false))
     val autoSpeakEnabled = MutableStateFlow(prefs.getBoolean(KEY_AUTO_SPEAK, true))
 
     val wakePhrase = MutableStateFlow(prefs.getString(KEY_WAKE_PHRASE, "hey cyan") ?: "hey cyan")
@@ -45,6 +46,7 @@ class AgentPrefs(context: Context) {
     fun setJournalEnabled(value: Boolean) = putBoolean(KEY_JOURNAL, value, journalEnabled)
     fun setGestureEnabled(value: Boolean) = putBoolean(KEY_GESTURE, value, gestureEnabled)
     fun setFaceMemoryEnabled(value: Boolean) = putBoolean(KEY_FACE_MEMORY, value, faceMemoryEnabled)
+    fun setSceneMemoryEnabled(value: Boolean) = putBoolean(KEY_SCENE_MEMORY, value, sceneMemoryEnabled)
     fun setAutoSpeakEnabled(value: Boolean) = putBoolean(KEY_AUTO_SPEAK, value, autoSpeakEnabled)
     fun setUseRemoteVlm(value: Boolean) = putBoolean(KEY_USE_REMOTE_VLM, value, useRemoteVlm)
     fun setLocalModelPath(value: String) = putString(KEY_LOCAL_MODEL_PATH, value, localModelPath)
@@ -82,6 +84,7 @@ class AgentPrefs(context: Context) {
         const val KEY_JOURNAL = "journal_enabled"
         const val KEY_GESTURE = "gesture_enabled"
         const val KEY_FACE_MEMORY = "face_memory_enabled"
+        const val KEY_SCENE_MEMORY = "scene_memory_enabled"
         const val KEY_AUTO_SPEAK = "auto_speak_enabled"
         const val KEY_WAKE_PHRASE = "wake_phrase"
         const val KEY_TTS_LANGUAGE = "tts_language"
