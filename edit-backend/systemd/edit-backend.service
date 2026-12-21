@@ -1,0 +1,17 @@
+[Unit]
+Description=Édit backend (persona, mémoire vectorielle, proxy LLM)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/jeanm/Documents/deepseek-harness/default-workspace/cyanbridge-agent/edit-backend
+EnvironmentFile=%h/.config/edit-backend/env
+ExecStart=%h/Documents/deepseek-harness/default-workspace/cyanbridge-agent/edit-backend/.venv/bin/uvicorn app.main:app --host 100.111.33.89 --port 8787
+Restart=on-failure
+RestartSec=5
+# Ollama écoute sur 127.0.0.1:11434 ; le backend ne fait que le consommer.
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

@@ -539,6 +539,8 @@ dependencies {
     // Custom embedded agent (com.custom.agent.*): offline wake word + bundled Latin OCR.
     implementation "com.alphacephei:vosk-android:0.3.75"
     implementation "com.google.mlkit:text-recognition:16.0.1"
+    // Gestes des mains sur les frames caméra des lunettes (landmarks MediaPipe).
+    implementation "com.google.mediapipe:tasks-vision:0.10.35"
 
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.12.2'

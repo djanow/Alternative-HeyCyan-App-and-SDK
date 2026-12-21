@@ -54,6 +54,8 @@ import com.custom.agent.AgentCore
 import com.custom.agent.core.AgentLogStore
 import com.custom.agent.core.ToolCallParser
 import com.custom.agent.core.AgentModelOutput
+import com.custom.agent.gesture.AgentGestureService
+import com.custom.agent.gesture.AgentGestureStatus
 import com.custom.agent.storage.AgentModelStore
 import com.custom.agent.voice.AgentServiceStatus
 import com.custom.agent.voice.AgentWakeService
@@ -90,6 +92,8 @@ private fun AgentScreen() {
     val wakeEnabled by prefs.wakeWordEnabled.collectAsState()
     val autoOcrEnabled by prefs.autoOcrEnabled.collectAsState()
     val transcriptionEnabled by prefs.transcriptionEnabled.collectAsState()
+    val journalEnabled by prefs.journalEnabled.collectAsState()
+    val gestureEnabled by prefs.gestureEnabled.collectAsState()
     val autoSpeakEnabled by prefs.autoSpeakEnabled.collectAsState()
     val wakePhrase by prefs.wakePhrase.collectAsState()
     val ttsLanguage by prefs.ttsLanguage.collectAsState()
@@ -98,12 +102,17 @@ private fun AgentScreen() {
     val remoteBaseUrl by prefs.remoteBaseUrl.collectAsState()
     val remoteApiKey by prefs.remoteApiKey.collectAsState()
     val remoteModel by prefs.remoteModel.collectAsState()
+    val editBackendEnabled by prefs.editBackendEnabled.collectAsState()
+    val editBackendUrl by prefs.editBackendUrl.collectAsState()
+    val editBackendToken by prefs.editBackendToken.collectAsState()
     val webhookUrl by prefs.webhookUrl.collectAsState()
     val webhookToken by prefs.webhookToken.collectAsState()
     val idleUnload by prefs.idleUnloadSeconds.collectAsState()
 
     val serviceRunning by AgentServiceStatus.running.collectAsState()
     val serviceMessage by AgentServiceStatus.message.collectAsState()
+    val gestureRunning by AgentGestureStatus.running.collectAsState()
+    val gestureMessage by AgentGestureStatus.message.collectAsState()
     val vlmStatus by core.vlm.status.collectAsState()
     val notes by core.repository.notes.collectAsState(initial = emptyList())
     val ocrRows by core.repository.ocr.collectAsState(initial = emptyList())
@@ -112,6 +121,8 @@ private fun AgentScreen() {
     var selectedTab by remember { mutableStateOf(0) }
     var importing by remember { mutableStateOf(false) }
     var pendingDictation by remember { mutableStateOf(false) }
+    var pendingJournal by remember { mutableStateOf(false) }
+    var pendingGesture by remember { mutableStateOf(false) }
     var deviceStatus by remember { mutableStateOf(core.tools.glassesStatus()) }
 
     val permissions = remember {
@@ -125,7 +136,19 @@ private fun AgentScreen() {
         val microphone = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         if (microphone) {
-            if (pendingDictation) {
+            if (pendingGesture) {
+                pendingGesture = false
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, AgentGestureService::class.java).setAction(AgentGestureService.ACTION_START),
+                )
+            } else if (pendingJournal) {
+                pendingJournal = false
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, AgentWakeService::class.java).setAction(AgentWakeService.ACTION_START_JOURNAL),
+                )
+            } else if (pendingDictation) {
                 pendingDictation = false
                 ContextCompat.startForegroundService(
                     context,
@@ -139,9 +162,16 @@ private fun AgentScreen() {
             }
         } else {
             pendingDictation = false
+            pendingJournal = false
+            pendingGesture = false
             prefs.setWakeWordEnabled(false)
-            AgentLogStore.error("Permission microphone refusée : wake word et dictée désactivés")
+            prefs.setJournalEnabled(false)
+            prefs.setGestureEnabled(false)
+            AgentLogStore.error("Permission microphone refusée : wake word, journal et dictée désactivés")
         }
+    }
+    val calendarLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        AgentLogStore.info("Permissions agenda : ${result.entries.joinToString { "${it.key.substringAfterLast('.')}=${it.value}" }}")
     }
     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -153,6 +183,56 @@ private fun AgentScreen() {
                 importing = false
             }
         }
+    }
+
+    fun startGestures() {
+        val missing = permissions.filter {
+            ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+        }
+        prefs.setGestureEnabled(true)
+        if (missing.isNotEmpty()) {
+            pendingGesture = true
+            permissionLauncher.launch(missing.toTypedArray())
+        } else {
+            pendingGesture = false
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, AgentGestureService::class.java).setAction(AgentGestureService.ACTION_START),
+            )
+        }
+    }
+
+    fun stopGestures() {
+        prefs.setGestureEnabled(false)
+        pendingGesture = false
+        context.startService(
+            Intent(context, AgentGestureService::class.java).setAction(AgentGestureService.ACTION_STOP),
+        )
+    }
+
+    fun startJournal() {
+        val missing = permissions.filter {
+            ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+        }
+        prefs.setJournalEnabled(true)
+        if (missing.isNotEmpty()) {
+            pendingJournal = true
+            permissionLauncher.launch(missing.toTypedArray())
+        } else {
+            pendingJournal = false
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, AgentWakeService::class.java).setAction(AgentWakeService.ACTION_START_JOURNAL),
+            )
+        }
+    }
+
+    fun stopJournal() {
+        prefs.setJournalEnabled(false)
+        pendingJournal = false
+        context.startService(
+            Intent(context, AgentWakeService::class.java).setAction(AgentWakeService.ACTION_STOP_JOURNAL),
+        )
     }
 
     fun startDictation() {
@@ -208,7 +288,7 @@ private fun AgentScreen() {
         topBar = { TopAppBar(title = { Text("Agent IA") }) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            AgentStatusCard(deviceStatus, vlmStatus.state, vlmStatus.modelName, serviceRunning, serviceMessage)
+            AgentStatusCard(deviceStatus, vlmStatus.state, vlmStatus.modelName, serviceRunning, serviceMessage, gestureRunning, gestureMessage)
             TabRow(selectedTabIndex = selectedTab) {
                 listOf("Contrôles", "Modèles", "Historique", "Debug").forEachIndexed { index, title ->
                     Tab(selected = selectedTab == index, onClick = { selectedTab = index }, text = { Text(title) })
@@ -232,6 +312,10 @@ private fun AgentScreen() {
                         onTranscriptionChange = prefs::setTranscriptionEnabled,
                         autoSpeakEnabled = autoSpeakEnabled,
                         onAutoSpeakChange = prefs::setAutoSpeakEnabled,
+                        journalEnabled = journalEnabled,
+                        onJournalChange = { enabled -> if (enabled) startJournal() else stopJournal() },
+                        gestureEnabled = gestureEnabled,
+                        onGestureChange = { enabled -> if (enabled) startGestures() else stopGestures() },
                         wakePhrase = wakePhrase,
                         onWakePhraseChange = prefs::setWakePhrase,
                         ttsLanguage = ttsLanguage,
@@ -247,6 +331,28 @@ private fun AgentScreen() {
                             }
                         },
                         onDictate = { startDictation() },
+                        editBackendEnabled = editBackendEnabled,
+                        onEditBackendEnabledChange = prefs::setEditBackendEnabled,
+                        editBackendUrl = editBackendUrl,
+                        onEditBackendUrlChange = prefs::setEditBackendUrl,
+                        editBackendToken = editBackendToken,
+                        onEditBackendTokenChange = prefs::setEditBackendToken,
+                        onTestBackend = {
+                            scope.launch {
+                                val result = core.editBackend.health()
+                                AgentLogStore.add("PC", result.take(1200))
+                            }
+                        },
+                        onRequestCalendar = {
+                            calendarLauncher.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
+                        },
+                        onUsePcBrain = {
+                            prefs.setUseRemoteVlm(true)
+                            prefs.setRemoteBaseUrl(editBackendUrl.trimEnd('/') + "/v1")
+                            prefs.setRemoteModel("edit")
+                            prefs.setRemoteApiKey(editBackendToken)
+                            AgentLogStore.info("Cerveau PC activé comme VLM distant")
+                        },
                     )
                     1 -> ModelsTab(
                         localPath = localPath,
@@ -310,6 +416,8 @@ private fun AgentStatusCard(
     modelName: String?,
     serviceRunning: Boolean,
     serviceMessage: String,
+    gestureRunning: Boolean,
+    gestureMessage: String,
 ) {
     val connected = status.get("ble_connected")?.asBoolean == true
     val glassesBattery = status.get("glasses_battery_percent")?.takeIf { !it.isJsonNull }?.asInt
@@ -333,6 +441,9 @@ private fun AgentStatusCard(
             if (serviceRunning) {
                 Text(serviceMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             }
+            if (gestureRunning) {
+                Text("Gestes : $gestureMessage", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            }
         }
     }
 }
@@ -354,6 +465,10 @@ private fun ControlsTab(
     onTranscriptionChange: (Boolean) -> Unit,
     autoSpeakEnabled: Boolean,
     onAutoSpeakChange: (Boolean) -> Unit,
+    journalEnabled: Boolean,
+    onJournalChange: (Boolean) -> Unit,
+    gestureEnabled: Boolean,
+    onGestureChange: (Boolean) -> Unit,
     wakePhrase: String,
     onWakePhraseChange: (String) -> Unit,
     ttsLanguage: String,
@@ -364,6 +479,15 @@ private fun ControlsTab(
     onWebhookTokenChange: (String) -> Unit,
     onTestStatus: () -> Unit,
     onDictate: () -> Unit,
+    editBackendEnabled: Boolean,
+    onEditBackendEnabledChange: (Boolean) -> Unit,
+    editBackendUrl: String,
+    onEditBackendUrlChange: (String) -> Unit,
+    editBackendToken: String,
+    onEditBackendTokenChange: (String) -> Unit,
+    onTestBackend: () -> Unit,
+    onUsePcBrain: () -> Unit,
+    onRequestCalendar: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
         SectionTitle("Réactivité")
@@ -372,6 +496,18 @@ private fun ControlsTab(
             "Vosk local dans un service de premier plan ; « hey cyan » ouvre la commande.",
             wakeEnabled,
             onWakeChange,
+        )
+        SwitchRow(
+            "Journal de journée",
+            "Transcrit chaque phrase en notes « JOURNAL » locales et synchronisées au PC ; aucune lecture TTS pendant le journal. Dis « arrête le journal » ou coupe l’interrupteur.",
+            journalEnabled,
+            onJournalChange,
+        )
+        SwitchRow(
+            "Gestes des mains (caméra lunettes)",
+            "Paume ouverte = dicter, pincement = valider, poing = annuler, balayage gauche = statut, droite = lire la scène. Lunettes HeyCyan sélectionnées.",
+            gestureEnabled,
+            onGestureChange,
         )
         AgentField(wakePhrase, onWakePhraseChange, "Mot-clé (ex. hey cyan)")
         AgentField(ttsLanguage, onTtsLanguageChange, "Langue TTS (ex. fr)")
@@ -401,6 +537,33 @@ private fun ControlsTab(
         }
         Text(
             "Le prochain énoncé est transcrit et enregistré comme note nommée, sans mot-clé.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Spacer(Modifier.height(8.dp))
+
+        SectionTitle("Cerveau PC (Édit backend)")
+        SwitchRow(
+            "Mémoire PC active",
+            "Les notes, OCR et transcriptions sont poussés vers la mémoire vectorielle du PC ; les souvenirs pertinents sont injectés dans le prompt.",
+            editBackendEnabled,
+            onEditBackendEnabledChange,
+        )
+        AgentField(editBackendUrl, onEditBackendUrlChange, "URL du backend (ex. http://100.111.33.89:8787)")
+        AgentField(editBackendToken, onEditBackendTokenChange, "Jeton Édit (optionnel)", password = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onTestBackend) { Text("Tester le PC") }
+            OutlinedButton(onClick = onUsePcBrain) { Text("Utiliser le PC comme LLM") }
+        }
+        Text(
+            "Le PC presque toujours allumé apporte le LLM 7B abliterated et la mémoire longue ; en cas d’échec, le téléphone reprend avec son petit modèle local.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Spacer(Modifier.height(8.dp))
+
+        SectionTitle("Agenda")
+        OutlinedButton(onClick = onRequestCalendar) { Text("Autoriser l’agenda") }
+        Text(
+            "Édit peut lister et créer des rendez-vous avec rappel via le calendrier Android ; l’accès reste révocable dans les réglages système.",
             style = MaterialTheme.typography.bodySmall,
         )
         Spacer(Modifier.height(8.dp))

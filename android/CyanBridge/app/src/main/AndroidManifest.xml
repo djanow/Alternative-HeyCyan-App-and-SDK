@@ -191,6 +191,10 @@
             </intent-filter>
         </receiver>
         <service
+            android:name=".custom.agent.gesture.AgentGestureService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+        <service
             android:name=".custom.agent.voice.AgentWakeService"
             android:exported="false"
             android:foregroundServiceType="microphone|connectedDevice" />

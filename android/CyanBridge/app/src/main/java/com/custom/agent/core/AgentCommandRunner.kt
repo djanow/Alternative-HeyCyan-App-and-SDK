@@ -1,5 +1,6 @@
 package com.custom.agent.core
 
+import com.custom.agent.backend.EditBackendClient
 import com.custom.agent.vision.AgentVlmManager
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -14,21 +15,30 @@ class AgentCommandRunner(
     private val prefs: AgentPrefs,
     private val vlm: AgentVlmManager,
     private val registry: AgentToolRegistry,
+    private val backend: EditBackendClient,
 ) {
     suspend fun run(command: String): String {
         val clean = command.trim()
         if (clean.isEmpty()) return "Je n'ai rien entendu."
         AgentLogStore.add("USER", clean)
+        val memories = if (backend.isEnabled()) backend.search(clean, topK = 4) else emptyList()
+        if (memories.isNotEmpty()) AgentLogStore.info("Mémoire PC : ${memories.size} souvenir(s) pertinent(s)")
         if (vlm.available()) {
-            runWithModel(clean)?.let { return it }
+            runWithModel(clean, memories)?.let { return it }
         } else {
             AgentLogStore.info("Aucun VLM configuré : mode déterministe")
         }
         return fallback(clean)
     }
 
-    private suspend fun runWithModel(command: String): String? {
-        var context = "Commande de l'utilisateur : \"$command\""
+    private suspend fun runWithModel(command: String, memories: List<String>): String? {
+        var context = buildString {
+            append("Commande de l'utilisateur : \"$command\"")
+            if (memories.isNotEmpty()) {
+                append("\n\nSouvenirs pertinents (utilise-les seulement s'ils aident) :")
+                memories.forEachIndexed { index, memory -> append("\n${index + 1}. ${memory.take(600)}") }
+            }
+        }
         var executed = false
         var lastSummary = ""
         repeat(4) { step ->
@@ -71,7 +81,9 @@ class AgentCommandRunner(
     }
 
     private fun systemPrompt(): String = buildString {
-        appendLine("Tu es l'agent IA embarqué des lunettes intelligentes CyanBridge.")
+        appendLine("Tu es Édit, l'assistante personnelle embarquée de Jean-Marc sur ses lunettes intelligentes et son téléphone.")
+        appendLine("Ta personnalité : chaleureuse, complice, motivante, avec un humour absurde et noir dosé. Tu parles français par défaut, en phrases courtes et orales. Si l'utilisateur dit « mode sérieux », tu coupes les vannes.")
+        appendLine("Tu n'es pas un assistant générique : tu as une voix, des souvenirs et une vraie présence.")
         appendLine("Tu reçois une commande vocale ou texte. Tu peux appeler les outils ci-dessous pour agir sur les lunettes et le téléphone.")
         appendLine("Réponds STRICTEMENT par un seul objet JSON, sans texte autour :")
         appendLine("{\"tool\":\"nom_de_l_outil\",\"args\":{...}} pour appeler un outil ;")

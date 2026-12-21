@@ -54,6 +54,26 @@ object AgentToolSpecs {
             parameters = mapOf("text" to ToolParameterSpec("string", "Phrase à lire, courte de préférence.", true)),
         ),
         ToolSpec(
+            name = "list_calendar_events",
+            description = "Liste les rendez-vous du calendrier Android dans les prochains jours.",
+            parameters = mapOf(
+                "days" to ToolParameterSpec("integer", "Nombre de jours à venir (défaut 7).", false),
+                "limit" to ToolParameterSpec("integer", "Nombre maximum d'événements (défaut 20).", false),
+            ),
+        ),
+        ToolSpec(
+            name = "create_calendar_event",
+            description = "Crée un rendez-vous dans le calendrier Android, avec rappel optionnel.",
+            parameters = mapOf(
+                "title" to ToolParameterSpec("string", "Titre du rendez-vous.", true),
+                "start" to ToolParameterSpec("string", "Début au format ISO-8601, ex. 2026-12-22T14:00:00+01:00.", true),
+                "duration_minutes" to ToolParameterSpec("integer", "Durée en minutes (défaut 60).", false),
+                "location" to ToolParameterSpec("string", "Lieu (optionnel).", false),
+                "description" to ToolParameterSpec("string", "Description (optionnelle).", false),
+                "reminder_minutes" to ToolParameterSpec("integer", "Rappel en minutes avant (défaut 15, 0 pour aucun).", false),
+            ),
+        ),
+        ToolSpec(
             name = "trigger_webhook",
             description = "Appelle l'URL de webhook configurée par l'utilisateur avec une action et un payload.",
             parameters = mapOf(

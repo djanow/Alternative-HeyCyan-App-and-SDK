@@ -202,3 +202,10 @@ worklog.md
 
 # Local fork deliverables (APK copies and checksums); build outputs stay ignored.
 artifacts/
+
+# Édit backend Python
+edit-backend/.venv/
+edit-backend/**/__pycache__/
+edit-backend/.pytest_cache/
+edit-backend/*.egg-info/
+edit-backend/data/

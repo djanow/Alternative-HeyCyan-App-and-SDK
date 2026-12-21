@@ -13,6 +13,8 @@ class AgentToolSpecsTest {
                 "save_named_note",
                 "get_glasses_status",
                 "speak_to_user",
+                "list_calendar_events",
+                "create_calendar_event",
                 "trigger_webhook",
             ),
             AgentToolSpecs.all.map { it.name },
@@ -26,5 +28,6 @@ class AgentToolSpecsTest {
         assertEquals(listOf("title", "content"), byName.getValue("save_named_note").parameters.filterValues { it.required }.keys.toList())
         assertEquals(listOf("text"), byName.getValue("speak_to_user").parameters.filterValues { it.required }.keys.toList())
         assertEquals(listOf("action"), byName.getValue("trigger_webhook").parameters.filterValues { it.required }.keys.toList())
+        assertEquals(listOf("title", "start"), byName.getValue("create_calendar_event").parameters.filterValues { it.required }.keys.toList())
     }
 }

@@ -1,6 +1,7 @@
 package com.custom.agent
 
 import android.content.Context
+import com.custom.agent.backend.EditBackendClient
 import com.custom.agent.core.AgentCommandRunner
 import com.custom.agent.core.AgentPrefs
 import com.custom.agent.core.AgentToolRegistry
@@ -20,15 +21,16 @@ class AgentCore private constructor(context: Context) {
     val appContext: Context = context.applicationContext
 
     val prefs = AgentPrefs(appContext)
+    val editBackend = EditBackendClient(appContext, prefs)
     private val database = AgentDatabase.get(appContext)
-    val repository = AgentRepository(database.agentDao())
+    val repository = AgentRepository(database.agentDao(), editBackend)
     val ocrEngine = AgentOcrEngine(appContext)
     val speaker = AgentSpeaker(appContext)
     val vlm = AgentVlmManager(appContext, prefs)
     val autoOcr = AgentAutoOcr(appContext, prefs, repository, ocrEngine)
     val tools = AgentTools(appContext, prefs, repository, autoOcr, speaker)
     val registry = AgentToolRegistry(tools)
-    val runner = AgentCommandRunner(prefs, vlm, registry)
+    val runner = AgentCommandRunner(prefs, vlm, registry, editBackend)
 
     companion object {
         @Volatile

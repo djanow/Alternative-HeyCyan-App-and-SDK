@@ -1,0 +1,93 @@
+# Édit — assistante visuelle live pour lunettes intelligentes
+
+Document de conception de la fourche. Le socle CyanBridge (BLE, Wi‑Fi Direct, capture, synchro,
+bouton, batterie, OTA) reste intact ; Édit est la couche agent/voix/mémoire ajoutée.
+
+## Stack retenue
+
+- **Téléphone** : Honor Magic 8 (12 Go), Android. Petit VLM local `Gemma 4 E2B abliterated`
+  (LiteRT‑LM, déjà utilisé par la couche agent), Vosk pour le wake word/STT, MediaPipe Hand
+  Landmarker pour les gestes, ML Kit pour l'OCR. Voix TTS via la pile CyanBridge (Android TTS)
+  pour l'instant ; Kokoro/Sherpa‑ONNX est le candidat suivant pour une voix plus naturelle.
+- **PC** : Fedora + RTX 4060 Ti 16 Go, presque toujours allumé. Ollama sert
+  `huihui_ai/qwen2.5-vl-abliterated:7b` (cerveau plus grand, abliterated) et `bge-m3`
+  (embeddings multilingues 1024 d). Mémoire vectorielle Qdrant embarquée (pas de serveur
+  Qdrant séparé). API FastAPI sur `100.111.33.89:8787`, lancée par systemd utilisateur.
+- **Lien** : Tailscale + réseau local. Si le PC n'est pas joignable, le téléphone reprend avec
+  son petit LLM et ses notes locales ; la synchronisation reprend ensuite.
+- **Confidentialité** : 100 % local par défaut (téléphone + PC). Aucun cloud n'est appelé par
+  le backend. Un jeton Bearer optionnel protège l'API ; `/health` reste public.
+- **Modèles** : abliterated strict côté téléphone et PC, comme demandé. La qualité de tool
+  calling est surveillée par des tests de parseur et un mode déterministe de repli.
+
+## Ce qui est implémenté
+
+### Backend PC (`edit-backend/`)
+
+- `POST /v1/chat/completions` : proxy OpenAI-compatible. Injecte la persona Édit et les
+  souvenirs vectoriels pertinents dans le prompt système, puis appelle Ollama. `stream`
+  est relayé.
+- `POST /memory/upsert`, `/memory/search`, `/memory/export`, `/memory/stats` : mémoire
+  vectorielle Qdrant (idempotence via `client_id`).
+- `POST /journal/summarize` : résumé de journée et enregistrement en mémoire.
+- `GET /health`, `/persona`.
+- Unité systemd `edit-backend.service` (démarrage à l'ouverture de session).
+- Tests pytest : mémoire, API, injection de souvenirs, jeton.
+
+### Téléphone (`com.custom.agent.*`)
+
+- **Persona** : le prompt système d'Édit est chaleureux, motivant, avec humour absurde/noir
+  dosé ; « mode sérieux » coupe l'humour.
+- **Cerveau PC** : préférences `edit_backend_*`, bouton « Tester le PC », bouton « Utiliser le
+  PC comme LLM » (configure le VLM distant OpenAI-compatible vers `http://…:8787/v1`, modèle
+  `edit`). Repli local automatique si le PC est indisponible.
+- **Mémoire** : notes nommées, OCR et transcriptions poussés vers `/memory/upsert` (asynchrone,
+  sans bloquer la réponse) ; les souvenirs pertinents sont recherchés via `/memory/search`
+  avant une commande et injectés dans le prompt.
+- **Journal de journée** : interrupteur UI ; chaque phrase détectée est transcrite localement
+  en note `JOURNAL`, poussée vers la mémoire PC, sans TTS pendant le journal. Arrêt par
+  « arrête le journal » ou par l'interrupteur.
+- **Dictée à la demande** : « Dicter une note maintenant » capture la phrase suivante sans
+  mot-clé et l'enregistre comme note nommée.
+- **Agenda** : outils `list_calendar_events` et `create_calendar_event` (calendrier Android,
+  rappel optionnel) ; bouton « Autoriser l’agenda ». Les rendez-vous restent dans le calendrier
+  local, aucune donnée n'est envoyée au cloud.
+- **Gestes des mains** (lunettes HeyCyan sélectionnées) : service caméra sur le flux headless
+  `LivePreviewManager`, MediaPipe Hand Landmarker, classifieur de gestes :
+  - paume ouverte : dicter une note ;
+  - pincement : valider ;
+  - poing : annuler ;
+  - balayage gauche : statut des lunettes ;
+  - balayage droit : « lis ce que je vois » (photo + OCR).
+- **OCR auto** : branché sur les photos du flux d'origine et sur `capture_photo`, avec note
+  nommée associée.
+- **Wake word** : Vosk hors-ligne ; le service de premier plan `AgentWakeService` gère aussi
+  la dictée et le journal.
+
+## Parcours d'une commande
+
+1. Le micro du téléphone (ou le wake word) détecte une phrase ; Vosk la transcrit.
+2. Le téléphone interroge la mémoire PC (si joignable) et prépare la commande.
+3. Si le PC est actif, le LLM 7B abliterated décide d'appeler un outil ou de répondre ; le
+   téléphone exécute les outils localement (photo, OCR, agenda, note, TTS, webhook).
+4. La réponse courte est lue par le TTS ; notes et transcriptions sont poussées vers la
+   mémoire PC en arrière-plan.
+5. Si le PC dort, le petit Gemma local ou le mode déterministe prend le relais.
+
+## Limites connues / suite
+
+- **Voix** : la voix actuelle est Android TTS via `AssistantSpeaker`. L'objectif « voix
+  féminine très naturelle, émotion et accent franco-espagnol » demande Kokoro/Sherpa‑ONNX
+  (ou un fine‑tuning de voix) sur le téléphone ; non intégré dans ce lot.
+- **Mémoire visuelle et visages** : la politique est définie (enrôlement local automatique,
+  résumé par personne, oubli après 30 jours sans nom, aucune fuite cloud) mais le module
+  FaceDetector + embeddings de visage + stockage Room/PC reste à câbler.
+- **Contrôle des apps/notifications** : les outils agenda sont là ; l'accès aux notifications
+  et le pilotage d'apps via l'accessibilité existante de CyanBridge restent à relier à Édit.
+- **OpenCV** : les gestes utilisent MediaPipe Hand Landmarker et de la géométrie Kotlin,
+  jugés plus fiables que OpenCV seul pour les landmarks. OpenCV pourra servir au
+  prétraitement d'image si nécessaire.
+- **Validation matérielle** : aucun téléphone ADB n'était connecté ; l'émulateur local se
+  ferme au démarrage sur cet hôte. Les builds et tests unitaires passent, mais les gestes, le
+  wake word, Vosk et le TTS restent à valider sur le Honor Magic 8 et les lunettes.
+- **NPU** : la release est construite avec `-PreleaseWithoutNpu=true` (QAIRT absent).

@@ -1,10 +1,14 @@
 package com.custom.agent.storage
 
+import com.custom.agent.backend.EditBackendClient
 import com.custom.agent.core.AgentNoteNaming
 import kotlinx.coroutines.flow.Flow
 
 /** Room-backed history of named transcripts and OCR results. */
-class AgentRepository(private val dao: AgentDao) {
+class AgentRepository(
+    private val dao: AgentDao,
+    private val backend: EditBackendClient? = null,
+) {
     val notes: Flow<List<AgentNoteEntity>> = dao.notes()
     val ocr: Flow<List<AgentOcrEntity>> = dao.ocr()
 
@@ -18,7 +22,7 @@ class AgentRepository(private val dao: AgentDao) {
         durationMs: Long? = null,
     ): Long {
         val named = AgentNoteNaming.forNote(title, content, tags)
-        return dao.insertNote(
+        val id = dao.insertNote(
             AgentNoteEntity(
                 title = named.title,
                 content = content.trim(),
@@ -30,11 +34,19 @@ class AgentRepository(private val dao: AgentDao) {
                 durationMs = durationMs,
             )
         )
+        backend?.enqueueUpsert(
+            text = content.trim(),
+            kind = (type ?: named.type).lowercase(),
+            source = source,
+            clientId = "phone-note-$id",
+            metadata = mapOf("title" to named.title, "tags" to named.tags, "imagePath" to imagePath),
+        )
+        return id
     }
 
     suspend fun saveVoiceTranscript(transcript: String, durationMs: Long?): Long {
         val named = AgentNoteNaming.forVoice(transcript)
-        return dao.insertNote(
+        val id = dao.insertNote(
             AgentNoteEntity(
                 title = named.title,
                 content = transcript.trim(),
@@ -45,10 +57,51 @@ class AgentRepository(private val dao: AgentDao) {
                 durationMs = durationMs,
             )
         )
+        backend?.enqueueUpsert(
+            text = transcript.trim(),
+            kind = if (named.type == "OCR") "ocr" else "voice",
+            source = "voix",
+            clientId = "phone-note-$id",
+            metadata = mapOf("title" to named.title, "tags" to named.tags, "durationMs" to durationMs),
+        )
+        return id
     }
 
-    suspend fun saveOcr(imagePath: String, text: String, noteId: Long? = null): Long =
-        dao.insertOcr(AgentOcrEntity(imagePath = imagePath, text = text, noteId = noteId))
+    suspend fun saveJournalTranscript(transcript: String, durationMs: Long?): Long {
+        val id = dao.insertNote(
+            AgentNoteEntity(
+                title = "Journal ${AgentNoteNaming.forVoice(transcript).title}",
+                content = transcript.trim(),
+                summary = AgentNoteNaming.forVoice(transcript).summary,
+                type = "JOURNAL",
+                tags = "journal,voix,auto",
+                source = "journal",
+                durationMs = durationMs,
+            )
+        )
+        backend?.enqueueUpsert(
+            text = transcript.trim(),
+            kind = "journal",
+            source = "journal",
+            clientId = "phone-journal-$id",
+            metadata = mapOf("durationMs" to durationMs),
+        )
+        return id
+    }
+
+    suspend fun saveOcr(imagePath: String, text: String, noteId: Long? = null): Long {
+        val id = dao.insertOcr(AgentOcrEntity(imagePath = imagePath, text = text, noteId = noteId))
+        if (text.isNotBlank()) {
+            backend?.enqueueUpsert(
+                text = text,
+                kind = "ocr",
+                source = "OCR",
+                clientId = "phone-ocr-$id",
+                metadata = mapOf("imagePath" to imagePath, "noteId" to noteId),
+            )
+        }
+        return id
+    }
 
     suspend fun linkOcrToNote(ocrId: Long, noteId: Long) = dao.linkOcrToNote(ocrId, noteId)
 

@@ -33,6 +33,7 @@ class AgentVoiceEngine(
     @Volatile private var running = false
     @Volatile private var paused = false
     @Volatile private var dictateRequested = false
+    @Volatile private var journaling = false
     @Volatile private var record: AudioRecord? = null
     private var thread: Thread? = null
 
@@ -56,10 +57,21 @@ class AgentVoiceEngine(
         paused = false
     }
 
+    /** Continuous day journal: every detected phrase becomes a transcript chunk. */
+    fun startJournaling() {
+        journaling = true
+        paused = false
+    }
+
+    fun stopJournaling() {
+        journaling = false
+    }
+
     fun stop() {
         running = false
         paused = false
         dictateRequested = false
+        journaling = false
         runCatching { record?.stop() }
         runCatching { thread?.join(3_000) }
         thread = null
@@ -107,9 +119,10 @@ class AgentVoiceEngine(
                 val speech = vad.isSpeech(buffer, read)
                 when (state) {
                     State.WAKE -> {
-                        if (speech && dictateRequested) {
+                        if (speech && (dictateRequested || journaling)) {
+                            val isJournal = journaling
                             dictateRequested = false
-                            AgentLogStore.info("Dictée de note démarrée")
+                            AgentLogStore.info(if (isJournal) "Journal : phrase en cours" else "Dictée de note démarrée")
                             listener.onWake()
                             command?.close()
                             val dictation = Recognizer(model, SAMPLE_RATE.toFloat())

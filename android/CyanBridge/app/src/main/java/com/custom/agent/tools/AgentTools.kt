@@ -1,9 +1,12 @@
 package com.custom.agent.tools
 
 import android.app.ActivityManager
+import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
-import android.os.BatteryManager
 import android.net.wifi.WifiManager
+import android.os.BatteryManager
+import android.provider.CalendarContract
 import com.custom.agent.core.AgentLogStore
 import com.custom.agent.core.AgentNoteNaming
 import com.custom.agent.core.AgentPrefs
@@ -17,13 +20,14 @@ import com.fersaiyan.cyanbridge.devices.DeviceProfileStore
 import com.fersaiyan.cyanbridge.glasses.GlassesAiPhotoCapture
 import com.fersaiyan.cyanbridge.glasses.GlassesLinkState
 import com.fersaiyan.cyanbridge.shared.glasses.GlassesConditionState
-import com.google.gson.JsonElement
-import com.google.gson.JsonNull
+import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.oudmon.ble.base.bluetooth.BleOperateManager
 import java.io.File
+import java.time.Instant
+import java.util.TimeZone
 
-/** The six glasses tools. All work is local except the explicitly configured webhook. */
+/** The glasses tools. All work is local except the explicitly configured webhook and calendar. */
 class AgentTools(
     private val context: Context,
     private val prefs: AgentPrefs,
@@ -37,6 +41,8 @@ class AgentTools(
         "save_named_note" -> saveNote(args)
         "get_glasses_status" -> ToolResult(true, glassesStatus().toString())
         "speak_to_user" -> speakToUser(args)
+        "list_calendar_events" -> listCalendarEvents(args)
+        "create_calendar_event" -> createCalendarEvent(args)
         "trigger_webhook" -> triggerWebhook(args)
         else -> ToolResult(false, "Outil inconnu : $name")
     }
@@ -128,6 +134,122 @@ class AgentTools(
         return ToolResult(true, response)
     }
 
+
+    private fun listCalendarEvents(args: JsonObject): ToolResult {
+        val days = argInt(args, "days", 7).coerceIn(1, 365)
+        val limit = argInt(args, "limit", 20).coerceIn(1, 100)
+        val now = System.currentTimeMillis()
+        val end = now + days * 24L * 60L * 60L * 1000L
+        val projection = arrayOf(
+            CalendarContract.Events._ID,
+            CalendarContract.Events.TITLE,
+            CalendarContract.Events.DTSTART,
+            CalendarContract.Events.DTEND,
+            CalendarContract.Events.ALL_DAY,
+            CalendarContract.Events.EVENT_LOCATION,
+            CalendarContract.Events.DESCRIPTION,
+        )
+        val selection = "${CalendarContract.Events.DELETED}=0 AND ${CalendarContract.Events.DTSTART}>=? AND ${CalendarContract.Events.DTSTART}<=?"
+        return runCatching {
+            val events = JsonArray()
+            context.contentResolver.query(
+                CalendarContract.Events.CONTENT_URI,
+                projection,
+                selection,
+                arrayOf(now.toString(), end.toString()),
+                "${CalendarContract.Events.DTSTART} ASC",
+            )?.use { cursor ->
+                while (cursor.moveToNext() && events.size() < limit) {
+                    events.add(JsonObject().apply {
+                        addProperty("id", cursor.getLong(0))
+                        addProperty("title", cursor.getString(1).orEmpty())
+                        addProperty("start_ms", cursor.getLong(2))
+                        addProperty("end_ms", cursor.getLong(3))
+                        addProperty("all_day", cursor.getInt(4) == 1)
+                        addProperty("location", cursor.getString(5))
+                        addProperty("description", cursor.getString(6)?.take(500))
+                    })
+                }
+            }
+            val result = JsonObject().apply {
+                addProperty("now_ms", now)
+                addProperty("days", days)
+                add("events", events)
+            }
+            ToolResult(true, result.toString())
+        }.getOrElse { error ->
+            ToolResult(false, "Agenda inaccessible (permission calendrier ?) : ${error.message}")
+        }
+    }
+
+    private fun createCalendarEvent(args: JsonObject): ToolResult {
+        val title = args.get("title")?.takeIf { it.isJsonPrimitive }?.asString?.trim().orEmpty()
+        val startText = args.get("start")?.takeIf { it.isJsonPrimitive }?.asString?.trim().orEmpty()
+        if (title.isBlank() || startText.isBlank()) return ToolResult(false, "Titre et date de début requis")
+        val startMs = runCatching { Instant.parse(startText).toEpochMilli() }
+            .getOrElse { return ToolResult(false, "Début ISO-8601 invalide : $startText") }
+        val durationMinutes = argInt(args, "duration_minutes", 60).coerceIn(5, 24 * 60)
+        val reminderMinutes = argInt(args, "reminder_minutes", 15).coerceIn(0, 7 * 24 * 60)
+        val location = args.get("location")?.takeIf { it.isJsonPrimitive }?.asString?.trim()
+        val description = args.get("description")?.takeIf { it.isJsonPrimitive }?.asString?.trim()
+        return runCatching {
+            val calendarId = writableCalendarId()
+                ?: return ToolResult(false, "Aucun calendrier inscriptible n'est configuré sur le téléphone")
+            val values = ContentValues().apply {
+                put(CalendarContract.Events.CALENDAR_ID, calendarId)
+                put(CalendarContract.Events.TITLE, title.take(200))
+                put(CalendarContract.Events.DTSTART, startMs)
+                put(CalendarContract.Events.DTEND, startMs + durationMinutes * 60_000L)
+                put(CalendarContract.Events.EVENT_TIMEZONE, TimeZone.getDefault().id)
+                put(CalendarContract.Events.HAS_ALARM, if (reminderMinutes > 0) 1 else 0)
+                if (!location.isNullOrBlank()) put(CalendarContract.Events.EVENT_LOCATION, location.take(300))
+                if (!description.isNullOrBlank()) put(CalendarContract.Events.DESCRIPTION, description.take(2000))
+            }
+            val uri = context.contentResolver.insert(CalendarContract.Events.CONTENT_URI, values)
+                ?: return ToolResult(false, "Création de l'événement refusée par le calendrier")
+            val eventId = ContentUris.parseId(uri)
+            if (reminderMinutes > 0) {
+                context.contentResolver.insert(
+                    CalendarContract.Reminders.CONTENT_URI,
+                    ContentValues().apply {
+                        put(CalendarContract.Reminders.EVENT_ID, eventId)
+                        put(CalendarContract.Reminders.MINUTES, reminderMinutes)
+                        put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
+                    },
+                )
+            }
+            AgentLogStore.info("Agenda : événement '$title' créé id=$eventId")
+            ToolResult(
+                true,
+                JsonObject().apply {
+                    addProperty("event_id", eventId)
+                    addProperty("title", title)
+                    addProperty("start_ms", startMs)
+                    addProperty("duration_minutes", durationMinutes)
+                    addProperty("reminder_minutes", reminderMinutes)
+                }.toString(),
+            )
+        }.getOrElse { error ->
+            ToolResult(false, "Création de l'événement impossible (permission calendrier ?) : ${error.message}")
+        }
+    }
+
+    private fun writableCalendarId(): Long? {
+        val projection = arrayOf(CalendarContract.Calendars._ID)
+        val selection = "${CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL}>=? AND ${CalendarContract.Calendars.VISIBLE}=1"
+        val args = arrayOf(CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR.toString())
+        return context.contentResolver.query(
+            CalendarContract.Calendars.CONTENT_URI,
+            projection,
+            selection,
+            args,
+            "${CalendarContract.Calendars.IS_PRIMARY} DESC",
+        )?.use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
+    }
+
+    private fun argInt(args: JsonObject, name: String, default: Int): Int =
+        args.get(name)?.takeIf { it.isJsonPrimitive }?.let { runCatching { it.asInt }.getOrNull() } ?: default
+
     fun glassesStatus(): JsonObject {
         val condition = GlassesConditionState.snapshot()
         val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
@@ -159,7 +281,4 @@ class AgentTools(
         return allowed.any { root -> canonical.path == root.path || canonical.path.startsWith(root.path + File.separator) }
     }
 
-    companion object {
-        fun nullPayload(): JsonElement = JsonNull.INSTANCE
-    }
 }

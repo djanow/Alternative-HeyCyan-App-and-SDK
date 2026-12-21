@@ -1,6 +1,7 @@
 # Agent IA embarqué (couche `com.custom.agent.*`)
 
-Cette fourche de CyanBridge ajoute un agent autonome et embarqué sans modifier les
+La conception produit/stack complète (backend PC, mémoire, journal, gestes, suite) est
+dans [docs/EDIT.md](../../../docs/EDIT.md). Cette fourche de CyanBridge ajoute un agent autonome et embarqué sans modifier les
 gestionnaires BLE/Wi-Fi, la synchronisation média, l'OTA ni les écrans d'origine. Tout le
 code nouveau vit sous `app/src/main/java/com/custom/agent/`, avec un seul point d'entrée
 dans le manifeste (activité `AgentActivity` + service `AgentWakeService`).
@@ -149,9 +150,10 @@ L'APK de debug est signé avec la clé de debug standard (ou la clé de release 
 aapt2 dump badging app/build/outputs/apk/debug/app-debug.apk | grep -E 'package:|launchable-activity|native-code'
 ```
 
-Les 11 tests ajoutés couvrent le parseur d'appels d'outils (direct, OpenAI, fences,
+Les 14 tests ajoutés couvrent le parseur d'appels d'outils (direct, OpenAI, fences,
 JSON invalide), le nommage automatique des notes, la validation du registre, la liste exacte
-des six outils et le contrat HTTP du VLM distant OpenAI-compatible (serveur local de test).
+des outils, la géométrie des gestes de la main et le contrat HTTP du VLM distant
+OpenAI-compatible (serveur local de test).
 
 Limites connues de cette première fourche : la dictée Vosk est française ; la release
 livrée n'a pas le runtime NPU ; le VLM local
