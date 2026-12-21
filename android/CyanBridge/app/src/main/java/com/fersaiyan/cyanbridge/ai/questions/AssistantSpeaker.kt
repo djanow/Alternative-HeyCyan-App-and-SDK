@@ -203,6 +203,12 @@ class AssistantSpeaker(context: Context) {
         Log.i("ImageQuestionAudio", "Configured TTS voice-communication audio reason=$reason result=$result")
     }
 
+    /** Agent-only voice preference: best offline voice, female when the engine labels one. */
+    fun preferAgentVoice(languageTag: String) {
+        val selected = tts?.selectVoice(languageTag, preferFemale = true) == true
+        Log.i("ImageQuestionAudio", "Agent TTS voice preference language=$languageTag selected=$selected")
+    }
+
     private companion object {
         const val TAG = "AssistantSpeaker"
         const val START_TIMEOUT_MS = 5_000L

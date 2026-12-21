@@ -24,6 +24,7 @@ class AgentSpeaker(context: Context) {
             AgentLogStore.warn("TTS indisponible")
             return false
         }
+        withContext(Dispatchers.Main) { runCatching { speaker.preferAgentVoice(languageTag) } }
         val spoken = withTimeoutOrNull(20_000) {
             suspendCancellableCoroutine { continuation ->
                 val accepted = runCatching {

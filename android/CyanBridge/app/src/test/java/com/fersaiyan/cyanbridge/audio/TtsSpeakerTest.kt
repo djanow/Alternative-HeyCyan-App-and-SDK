@@ -3,6 +3,7 @@ package com.fersaiyan.cyanbridge.audio
 import android.media.AudioAttributes
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
+import android.speech.tts.Voice
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -23,7 +24,11 @@ class TtsSpeakerTest {
         var stops = 0
         var shutdowns = 0
         var language: Locale? = null
+        var availableVoices: List<Voice> = emptyList()
+        var selectedVoice: Voice? = null
         override fun setLanguage(locale: Locale): Int { language = locale; return TextToSpeech.LANG_AVAILABLE }
+        override fun voices(): List<Voice> = availableVoices
+        override fun setVoice(voice: Voice?): Int { selectedVoice = voice; return TextToSpeech.SUCCESS }
         override fun setSpeechRate(rate: Float) = Unit
         override fun setAudioAttributes(attributes: AudioAttributes): Int = TextToSpeech.SUCCESS
         override fun speak(text: String, queueMode: Int, params: Bundle?, utteranceId: String): Int {
@@ -51,6 +56,24 @@ class TtsSpeakerTest {
         assertEquals(listOf("second" to "b"), engine.spoken)
         tts.whenReady { it.speak("now", "c") }
         assertEquals("now", engine.spoken.last().first)
+    }
+
+
+    @Test
+    fun selectVoicePrefersAnOfflineFemaleVoiceAndKeepsItAfterSetLanguage() {
+        val tts = speaker()
+        engine.callbacks.onInit(true)
+        val male = Voice("fr-fr-male", Locale.FRENCH, Voice.QUALITY_HIGH, Voice.LATENCY_NORMAL, false, emptySet())
+        val female = Voice("fr-fr-female_1", Locale.FRENCH, Voice.QUALITY_HIGH, Voice.LATENCY_NORMAL, false, emptySet())
+        val onlineFemale = Voice("fr-fr-female_online", Locale.FRENCH, Voice.QUALITY_VERY_HIGH, Voice.LATENCY_NORMAL, true, emptySet())
+        engine.availableVoices = listOf(male, female, onlineFemale)
+
+        assertTrue(tts.selectVoice("fr-FR"))
+        assertEquals(female, engine.selectedVoice)
+
+        engine.selectedVoice = null
+        tts.setLanguage(Locale.FRENCH)
+        assertEquals(female, engine.selectedVoice)
     }
 
     @Test

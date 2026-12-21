@@ -29,7 +29,7 @@ français ; le TTS suit la langue réglée dans l'onglet Contrôles.
 
 ## Outils exposés au VLM
 
-Le registre public contient exactement six outils :
+Le registre public contient neuf outils :
 
 1. `capture_photo()` — photo via `GlassesAiPhotoCapture` (transport natif de la famille de
    lunettes sélectionnée), enregistrée dans `files/agent_photos/`.
@@ -39,7 +39,11 @@ Le registre public contient exactement six outils :
 4. `get_glasses_status()` — modèle sélectionné, BLE, batterie des lunettes, Wi-Fi, batterie
    du téléphone, RAM libre.
 5. `speak_to_user(text)` — lecture TTS courte.
-6. `trigger_webhook(action, payload)` — POST JSON vers l'URL configurée, jeton Bearer
+6. `list_calendar_events(days, limit)` et `create_calendar_event(title, start, ...)` —
+   lecture et création de rendez-vous Android avec rappel optionnel.
+7. `read_notifications(limit)` — dernières notifications du téléphone (lecture seule, via
+   l'accès notifications de CyanBridge).
+8. `trigger_webhook(action, payload)` — POST JSON vers l'URL configurée, jeton Bearer
    optionnel.
 
 Le modèle doit répondre par un JSON unique, par exemple

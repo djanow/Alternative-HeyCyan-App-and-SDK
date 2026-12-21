@@ -12,6 +12,7 @@ import com.custom.agent.core.AgentNoteNaming
 import com.custom.agent.core.AgentPrefs
 import com.custom.agent.core.AgentToolExecutor
 import com.custom.agent.core.ToolResult
+import com.custom.agent.notifications.AgentNotificationCache
 import com.custom.agent.storage.AgentModelStore
 import com.custom.agent.storage.AgentRepository
 import com.custom.agent.vision.AgentAutoOcr
@@ -43,6 +44,7 @@ class AgentTools(
         "speak_to_user" -> speakToUser(args)
         "list_calendar_events" -> listCalendarEvents(args)
         "create_calendar_event" -> createCalendarEvent(args)
+        "read_notifications" -> readNotifications(args)
         "trigger_webhook" -> triggerWebhook(args)
         else -> ToolResult(false, "Outil inconnu : $name")
     }
@@ -134,6 +136,29 @@ class AgentTools(
         return ToolResult(true, response)
     }
 
+
+
+    private fun readNotifications(args: JsonObject): ToolResult {
+        val limit = argInt(args, "limit", 10).coerceIn(1, 20)
+        val entries = AgentNotificationCache.recent(limit)
+        return ToolResult(
+            true,
+            JsonObject().apply {
+                addProperty("count", entries.size)
+                add("notifications", JsonArray().apply {
+                    entries.forEach { entry ->
+                        add(JsonObject().apply {
+                            addProperty("app", entry.appName)
+                            addProperty("package", entry.packageName)
+                            addProperty("title", entry.title)
+                            addProperty("text", entry.text)
+                            addProperty("posted_at", entry.postedAt)
+                        })
+                    }
+                })
+            }.toString(),
+        )
+    }
 
     private fun listCalendarEvents(args: JsonObject): ToolResult {
         val days = argInt(args, "days", 7).coerceIn(1, 365)

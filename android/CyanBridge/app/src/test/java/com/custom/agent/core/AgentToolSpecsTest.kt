@@ -15,6 +15,7 @@ class AgentToolSpecsTest {
                 "speak_to_user",
                 "list_calendar_events",
                 "create_calendar_event",
+                "read_notifications",
                 "trigger_webhook",
             ),
             AgentToolSpecs.all.map { it.name },

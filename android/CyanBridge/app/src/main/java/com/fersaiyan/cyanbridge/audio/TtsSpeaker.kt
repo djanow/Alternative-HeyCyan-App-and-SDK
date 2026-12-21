@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import android.util.Log
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
@@ -29,6 +30,8 @@ interface TtsEngine {
     fun setAudioAttributes(attributes: AudioAttributes): Int
     fun speak(text: String, queueMode: Int, params: Bundle?, utteranceId: String): Int
     val isSpeaking: Boolean
+    fun voices(): List<Voice> = emptyList()
+    fun setVoice(voice: Voice?): Int = TextToSpeech.ERROR
     fun stop()
     fun shutdown()
 }
@@ -64,6 +67,9 @@ class AndroidTtsEngine(context: Context, callbacks: TtsEngineCallbacks) : TtsEng
         tts.setSpeechRate(rate)
     }
     override fun setAudioAttributes(attributes: AudioAttributes): Int = tts.setAudioAttributes(attributes)
+    override fun voices(): List<Voice> = runCatching { tts.voices?.toList().orEmpty() }.getOrDefault(emptyList())
+    override fun setVoice(voice: Voice?): Int =
+        if (voice == null) TextToSpeech.ERROR else runCatching { tts.setVoice(voice) }.getOrDefault(TextToSpeech.ERROR)
     override fun speak(text: String, queueMode: Int, params: Bundle?, utteranceId: String): Int =
         tts.speak(text, queueMode, params, utteranceId)
     override val isSpeaking: Boolean get() = tts.isSpeaking
@@ -90,6 +96,7 @@ class TtsSpeaker(
     private val completions = ConcurrentHashMap<String, (TtsUtteranceOutcome) -> Unit>()
     private val lock = Any()
     private var pendingWhenReady: ((TtsSpeaker) -> Unit)? = null
+    private var preferredVoice: Voice? = null
 
     @Volatile
     private var shutDown = false
@@ -148,7 +155,39 @@ class TtsSpeaker(
         if (runNow) action(this)
     }
 
-    fun setLanguage(locale: Locale): Int = runCatching { engine.setLanguage(locale) }.getOrDefault(TextToSpeech.ERROR)
+    fun setLanguage(locale: Locale): Int {
+        val result = runCatching { engine.setLanguage(locale) }.getOrDefault(TextToSpeech.ERROR)
+        val voice = preferredVoice
+        if (voice != null && voice.locale.language.equals(locale.language, ignoreCase = true)) {
+            runCatching { engine.setVoice(voice) }
+        }
+        return result
+    }
+
+    /**
+     * Picks the best offline voice for [languageTag], preferring a name that announces a female
+     * voice. The choice survives the per-utterance [setLanguage] call of the question speaker.
+     */
+    fun selectVoice(languageTag: String, preferFemale: Boolean = true): Boolean {
+        val locale = Locale.forLanguageTag(languageTag)
+        val voices = runCatching { engine.voices() }.getOrDefault(emptyList())
+        val matching = voices.filter { it.locale.language.equals(locale.language, ignoreCase = true) }
+        if (matching.isEmpty()) return false
+        val preferred = if (preferFemale) matching.filter { looksFemale(it.name) }.ifEmpty { matching } else matching
+        val offline = preferred.filter { !it.isNetworkConnectionRequired }.ifEmpty { preferred }
+        val best = offline.maxByOrNull { it.quality * 10 - it.latency + if (!it.isNetworkConnectionRequired) 4 else 0 } ?: return false
+        preferredVoice = best
+        setLanguage(locale)
+        runCatching { engine.setVoice(best) }
+        return true
+    }
+
+    private fun looksFemale(name: String): Boolean {
+        val lower = name.lowercase(Locale.ROOT)
+        if (lower.contains("male") && !lower.contains("female")) return false
+        return lower.contains("female") || lower.contains("femme") || lower.contains("#f") ||
+            lower.contains("_f") || lower.contains("-f-") || lower.contains("f0")
+    }
 
     fun setSpeechRate(rate: Float) {
         runCatching { engine.setSpeechRate(rate) }

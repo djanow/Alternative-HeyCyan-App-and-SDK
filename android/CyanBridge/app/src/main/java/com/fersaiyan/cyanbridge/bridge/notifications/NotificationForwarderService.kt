@@ -6,6 +6,7 @@ import android.content.Context
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import com.custom.agent.notifications.AgentNotificationCache
 import com.fersaiyan.cyanbridge.bridge.core.GlassesBridge
 import com.fersaiyan.cyanbridge.agent.LocalAgentPrefs as AutomationPrefs
 import com.fersaiyan.cyanbridge.localagent.LocalAgentNotificationSpeaker
@@ -109,6 +110,7 @@ class NotificationForwarderService : NotificationListenerService() {
         val title = extras.getCharSequence("android.title")?.toString() ?: return
         val text = extras.getCharSequence("android.text")?.toString() ?: ""
 
+        AgentNotificationCache.record(packageName, resolveAppName(packageName), title, text, notification.postTime)
         maybeReadWhatsAppNotificationAloud(notification, title, text)
 
         if (!enabled) return

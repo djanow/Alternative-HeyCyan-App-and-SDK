@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -394,6 +395,10 @@ private fun AgentScreen() {
                                 AgentLogStore.add("TOOL", result.describe())
                             }
                         },
+                        onOpenNotificationAccess = {
+                            runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+                                .onFailure { AgentLogStore.error("Réglages notifications indisponibles", it) }
+                        },
                         onDictate = { startDictation() },
                         editBackendEnabled = editBackendEnabled,
                         onEditBackendEnabledChange = prefs::setEditBackendEnabled,
@@ -546,6 +551,7 @@ private fun ControlsTab(
     webhookToken: String,
     onWebhookTokenChange: (String) -> Unit,
     onTestStatus: () -> Unit,
+    onOpenNotificationAccess: () -> Unit,
     onDictate: () -> Unit,
     editBackendEnabled: Boolean,
     onEditBackendEnabledChange: (Boolean) -> Unit,
@@ -636,6 +642,14 @@ private fun ControlsTab(
         }
         Text(
             "Le PC presque toujours allumé apporte le LLM 7B abliterated et la mémoire longue ; en cas d’échec, le téléphone reprend avec son petit modèle local.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Spacer(Modifier.height(8.dp))
+
+        SectionTitle("Notifications")
+        OutlinedButton(onClick = onOpenNotificationAccess) { Text("Autoriser l’accès aux notifications") }
+        Text(
+            "Ouvre les réglages Android d’accès aux notifications. Édit lit ensuite les dernières notifications avec l’outil read_notifications.",
             style = MaterialTheme.typography.bodySmall,
         )
         Spacer(Modifier.height(8.dp))

@@ -52,6 +52,9 @@ bouton, batterie, OTA) reste intact ; Édit est la couche agent/voix/mémoire aj
 - **Agenda** : outils `list_calendar_events` et `create_calendar_event` (calendrier Android,
   rappel optionnel) ; bouton « Autoriser l’agenda ». Les rendez-vous restent dans le calendrier
   local, aucune donnée n'est envoyée au cloud.
+- **Notifications** : l'outil `read_notifications` lit les dernières notifications via le
+  listener déjà présent dans CyanBridge ; un bouton ouvre les réglages Android d'accès aux
+  notifications. Lecture seule pour l'instant (pas de réponse automatique).
 - **Gestes des mains** (lunettes HeyCyan sélectionnées) : service caméra sur le flux headless
   `LivePreviewManager`, MediaPipe Hand Landmarker, classifieur de gestes :
   - paume ouverte : dicter une note ;
@@ -84,16 +87,20 @@ bouton, batterie, OTA) reste intact ; Édit est la couche agent/voix/mémoire aj
 
 ## Limites connues / suite
 
-- **Voix** : la voix actuelle est Android TTS via `AssistantSpeaker`. L'objectif « voix
-  féminine très naturelle, émotion et accent franco-espagnol » demande Kokoro/Sherpa‑ONNX
-  (ou un fine‑tuning de voix) sur le téléphone ; non intégré dans ce lot.
+- **Voix** : la voix actuelle est Android TTS via `AssistantSpeaker`, avec sélection
+  automatique de la meilleure voix hors-ligne et préférence pour une voix féminine quand le
+  moteur Android en expose une. L'objectif « très naturelle, émotion et accent
+  franco-espagnol » demande encore Kokoro/Sherpa‑ONNX (ou un fine‑tuning de voix) sur le
+  téléphone ; non intégré dans ce lot. Le clin d'œil Astérix est dans le prompt téléphone et
+  dans la persona PC.
 - **Mémoire visuelle et visages** : l'enrôlement local automatique et l'oubli à 30 jours sont
   câblés, mais l'embedding de visage est un MobileNetV3 générique (qualité d'identité
   inférieure à ArcFace/FaceNet) ; le nommage manuel d'une personne reste à ajouter. Aucune
   image de visage n'est envoyée au PC, seul le résumé textuel l'est ; les images de scène,
   elles, partent au VLM PC si le mode distant est actif.
-- **Contrôle des apps/notifications** : les outils agenda sont là ; l'accès aux notifications
-  et le pilotage d'apps via l'accessibilité existante de CyanBridge restent à relier à Édit.
+- **Contrôle des apps/notifications** : la lecture des notifications est là ; répondre aux
+  notifications et piloter les apps via l'accessibilité existante de CyanBridge restent à
+  relier à Édit.
 - **OpenCV** : les gestes utilisent MediaPipe Hand Landmarker et de la géométrie Kotlin,
   jugés plus fiables que OpenCV seul pour les landmarks. OpenCV pourra servir au
   prétraitement d'image si nécessaire.

@@ -74,6 +74,13 @@ object AgentToolSpecs {
             ),
         ),
         ToolSpec(
+            name = "read_notifications",
+            description = "Lit les dernières notifications du téléphone (titre, application, texte) si l'accès notifications est autorisé.",
+            parameters = mapOf(
+                "limit" to ToolParameterSpec("integer", "Nombre de notifications à lire (défaut 10, max 20).", false),
+            ),
+        ),
+        ToolSpec(
             name = "trigger_webhook",
             description = "Appelle l'URL de webhook configurée par l'utilisateur avec une action et un payload.",
             parameters = mapOf(
