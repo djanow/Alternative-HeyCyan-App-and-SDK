@@ -119,8 +119,11 @@ git submodule update --init --depth 1   # depuis la racine de la fourche
 ./gradlew :app:assembleRelease -PtestAbi=arm64-v8a
 ```
 
-`-PtestAbi=arm64-v8a` n'est pas obligatoire mais accélère fortement le build et produit un
-APK téléphone. Sur une machine chargée, limiter la mémoire :
+`-PforkApplicationIdSuffix=.edit` produit une variante coinstallable
+(`com.fersaiyan.cyanbridge.edit`) qui s'installe à côté de CyanBridge officiel malgré la
+signature différente ; sans cette option, le package reste `com.fersaiyan.cyanbridge` et
+remplace l'application officielle. `-PtestAbi=arm64-v8a` n'est pas obligatoire mais accélère
+fortement le build et produit un APK téléphone. Sur une machine chargée, limiter la mémoire :
 
 ```bash
 ./gradlew --no-daemon --no-parallel :app:assembleDebug -PtestAbi=arm64-v8a \

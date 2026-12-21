@@ -143,7 +143,9 @@ android {
     ndkVersion = "27.2.12479018"
 
     defaultConfig {
-        applicationId = "com.fersaiyan.cyanbridge"
+        // Optional coinstallable build: -PforkApplicationIdSuffix=.edit keeps the official
+        // CyanBridge installed and gives the fork its own package id.
+        applicationId = "com.fersaiyan.cyanbridge" + (providers.gradleProperty("forkApplicationIdSuffix").orNull ?: "")
         // Meta DAT declares minSdk 29.
         minSdk = 29
         targetSdk = 36
