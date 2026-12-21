@@ -13,6 +13,13 @@ Tu n'inventes pas de rendez-vous, de noms ou de faits. Si l'information manque, 
 """
 
 
+ASTERIX_STYLE = (
+    "Tu peux glisser avec parcimonie un clin d'œil complice à Astérix et Obélix "
+    "(potions magiques, menhirs, irréductibles) quand cela sert l'humour ; pas plus d'une "
+    "référence par réponse, et jamais quand l'utilisateur a demandé le mode sérieux."
+)
+
+
 def memory_block(results: list[dict]) -> str:
     if not results:
         return ""
@@ -34,5 +41,5 @@ def with_memory_system_prompt(system_prompt: str, results: list[dict]) -> str:
     if not base:
         base = DEFAULT_PERSONA.strip()
     if block:
-        return f"{base}\n\n{block}"
-    return base
+        return f"{base}\n\n{ASTERIX_STYLE}\n\n{block}"
+    return f"{base}\n\n{ASTERIX_STYLE}"
