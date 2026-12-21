@@ -1,0 +1,601 @@
+package com.custom.agent.ui
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.os.Build
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import com.custom.agent.AgentCore
+import com.custom.agent.core.AgentLogStore
+import com.custom.agent.core.ToolCallParser
+import com.custom.agent.core.AgentModelOutput
+import com.custom.agent.storage.AgentModelStore
+import com.custom.agent.voice.AgentServiceStatus
+import com.custom.agent.voice.AgentWakeService
+import com.custom.agent.vision.VlmState
+import com.fersaiyan.cyanbridge.ui.theme.CyanBridgeTheme
+import com.google.gson.JsonObject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class AgentActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            CyanBridgeTheme {
+                AgentScreen()
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AgentScreen() {
+    val context = LocalContext.current
+    val core = remember { AgentCore.get(context) }
+    val prefs = core.prefs
+    val scope = rememberCoroutineScope()
+
+    val wakeEnabled by prefs.wakeWordEnabled.collectAsState()
+    val autoOcrEnabled by prefs.autoOcrEnabled.collectAsState()
+    val transcriptionEnabled by prefs.transcriptionEnabled.collectAsState()
+    val autoSpeakEnabled by prefs.autoSpeakEnabled.collectAsState()
+    val wakePhrase by prefs.wakePhrase.collectAsState()
+    val ttsLanguage by prefs.ttsLanguage.collectAsState()
+    val useRemote by prefs.useRemoteVlm.collectAsState()
+    val localPath by prefs.localModelPath.collectAsState()
+    val remoteBaseUrl by prefs.remoteBaseUrl.collectAsState()
+    val remoteApiKey by prefs.remoteApiKey.collectAsState()
+    val remoteModel by prefs.remoteModel.collectAsState()
+    val webhookUrl by prefs.webhookUrl.collectAsState()
+    val webhookToken by prefs.webhookToken.collectAsState()
+    val idleUnload by prefs.idleUnloadSeconds.collectAsState()
+
+    val serviceRunning by AgentServiceStatus.running.collectAsState()
+    val serviceMessage by AgentServiceStatus.message.collectAsState()
+    val vlmStatus by core.vlm.status.collectAsState()
+    val notes by core.repository.notes.collectAsState(initial = emptyList())
+    val ocrRows by core.repository.ocr.collectAsState(initial = emptyList())
+    val logs by AgentLogStore.entries.collectAsState()
+
+    var selectedTab by remember { mutableStateOf(0) }
+    var importing by remember { mutableStateOf(false) }
+    var deviceStatus by remember { mutableStateOf(core.tools.glassesStatus()) }
+
+    val permissions = remember {
+        buildList {
+            add(Manifest.permission.RECORD_AUDIO)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) add(Manifest.permission.BLUETOOTH_CONNECT)
+        }.toTypedArray()
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        val microphone = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        if (microphone) {
+            if (prefs.wakeWordEnabled.value) {
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, AgentWakeService::class.java).setAction(AgentWakeService.ACTION_START),
+                )
+            }
+        } else {
+            prefs.setWakeWordEnabled(false)
+            AgentLogStore.error("Permission microphone refusée : wake word désactivé")
+        }
+    }
+    val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            importing = true
+            scope.launch {
+                val result = withContext(Dispatchers.IO) { runCatching { AgentModelStore.importModel(context, uri) } }
+                result.onSuccess { file -> prefs.setLocalModelPath(file.absolutePath) }
+                    .onFailure { AgentLogStore.error("Import du modèle impossible", it) }
+                importing = false
+            }
+        }
+    }
+
+    fun startWakeWithPermission() {
+        val missing = permissions.filter {
+            ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isNotEmpty()) {
+            prefs.setWakeWordEnabled(true)
+            permissionLauncher.launch(missing.toTypedArray())
+        } else {
+            prefs.setWakeWordEnabled(true)
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, AgentWakeService::class.java).setAction(AgentWakeService.ACTION_START),
+            )
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            deviceStatus = withContext(Dispatchers.IO) { core.tools.glassesStatus() }
+            delay(2_000)
+        }
+    }
+    LaunchedEffect(Unit) {
+        if (prefs.wakeWordEnabled.value && serviceRunning.not() &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        ) {
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, AgentWakeService::class.java).setAction(AgentWakeService.ACTION_START),
+            )
+        }
+    }
+
+    Scaffold(
+        topBar = { TopAppBar(title = { Text("Agent IA") }) },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            AgentStatusCard(deviceStatus, vlmStatus.state, vlmStatus.modelName, serviceRunning, serviceMessage)
+            TabRow(selectedTabIndex = selectedTab) {
+                listOf("Contrôles", "Modèles", "Historique", "Debug").forEachIndexed { index, title ->
+                    Tab(selected = selectedTab == index, onClick = { selectedTab = index }, text = { Text(title) })
+                }
+            }
+            Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp)) {
+                when (selectedTab) {
+                    0 -> ControlsTab(
+                        wakeEnabled = wakeEnabled,
+                        onWakeChange = { enabled ->
+                            if (enabled) {
+                                startWakeWithPermission()
+                            } else {
+                                prefs.setWakeWordEnabled(false)
+                                context.stopService(Intent(context, AgentWakeService::class.java))
+                            }
+                        },
+                        autoOcrEnabled = autoOcrEnabled,
+                        onAutoOcrChange = prefs::setAutoOcrEnabled,
+                        transcriptionEnabled = transcriptionEnabled,
+                        onTranscriptionChange = prefs::setTranscriptionEnabled,
+                        autoSpeakEnabled = autoSpeakEnabled,
+                        onAutoSpeakChange = prefs::setAutoSpeakEnabled,
+                        wakePhrase = wakePhrase,
+                        onWakePhraseChange = prefs::setWakePhrase,
+                        ttsLanguage = ttsLanguage,
+                        onTtsLanguageChange = prefs::setTtsLanguage,
+                        webhookUrl = webhookUrl,
+                        onWebhookUrlChange = prefs::setWebhookUrl,
+                        webhookToken = webhookToken,
+                        onWebhookTokenChange = prefs::setWebhookToken,
+                        onTestStatus = {
+                            scope.launch {
+                                val result = core.registry.execute("get_glasses_status", JsonObject())
+                                AgentLogStore.add("TOOL", result.describe())
+                            }
+                        },
+                    )
+                    1 -> ModelsTab(
+                        localPath = localPath,
+                        importing = importing,
+                        vlmState = vlmStatus.state,
+                        vlmMessage = vlmStatus.message,
+                        remoteEnabled = useRemote,
+                        onRemoteEnabledChange = prefs::setUseRemoteVlm,
+                        remoteBaseUrl = remoteBaseUrl,
+                        onRemoteBaseUrlChange = prefs::setRemoteBaseUrl,
+                        remoteApiKey = remoteApiKey,
+                        onRemoteApiKeyChange = prefs::setRemoteApiKey,
+                        remoteModel = remoteModel,
+                        onRemoteModelChange = prefs::setRemoteModel,
+                        idleUnload = idleUnload,
+                        onIdleUnloadChange = prefs::setIdleUnloadSeconds,
+                        onPickModel = { modelPicker.launch(arrayOf("*/*")) },
+                        onLoadModel = { scope.launch { core.vlm.loadLocal() } },
+                        onUnloadModel = { scope.launch { core.vlm.unloadLocal() } },
+                    )
+                    2 -> HistoryTab(notes = notes, ocrRows = ocrRows)
+                    else -> DebugTab(
+                        logs = logs,
+                        onRunCommand = { command, onDone ->
+                            scope.launch {
+                                val answer = runCatching { core.runner.run(command) }
+                                    .getOrElse { error ->
+                                        AgentLogStore.error("Commande impossible", error)
+                                        "Erreur : ${error.message}"
+                                    }
+                                AgentLogStore.add("ANSWER", answer)
+                                onDone()
+                            }
+                        },
+                        onRunRawTool = { raw ->
+                            scope.launch {
+                                when (val parsed = ToolCallParser.parse(raw)) {
+                                    is AgentModelOutput.Calls -> {
+                                        for (call in parsed.calls) {
+                                            val result = core.registry.execute(call.name, call.arguments)
+                                            AgentLogStore.add(if (result.ok) "TOOL" else "TOOL-ERR", "${call.name} -> ${result.describe()}")
+                                        }
+                                    }
+                                    is AgentModelOutput.Answer -> AgentLogStore.add("DEBUG", "Texte, pas un appel d'outil : ${parsed.text}")
+                                    is AgentModelOutput.Invalid -> AgentLogStore.add("DEBUG", "JSON invalide : ${parsed.raw.take(300)}")
+                                }
+                            }
+                        },
+                        onClearLogs = AgentLogStore::clear,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AgentStatusCard(
+    status: JsonObject,
+    vlmState: VlmState,
+    modelName: String?,
+    serviceRunning: Boolean,
+    serviceMessage: String,
+) {
+    val connected = status.get("ble_connected")?.asBoolean == true
+    val glassesBattery = status.get("glasses_battery_percent")?.takeIf { !it.isJsonNull }?.asInt
+    val phoneBattery = status.get("phone_battery_percent")?.takeIf { !it.isJsonNull }?.asInt
+    val freeRam = status.get("free_ram_mb")?.takeIf { !it.isJsonNull }?.asInt
+    val selected = status.get("selected_glasses")?.takeIf { it.isJsonPrimitive }?.asString ?: "?"
+    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Column(Modifier.padding(12.dp)) {
+            Text(
+                "VLM : ${modelLabel(vlmState, modelName)}  •  Service : ${if (serviceRunning) "actif" else "arrêté"}",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                "Lunettes : $selected, ${if (connected) "BLE connecté" else "BLE déconnecté"}" +
+                    (glassesBattery?.let { ", $it %" } ?: "") +
+                    "  •  Téléphone : ${phoneBattery?.let { "$it %" } ?: "?"}" +
+                    "  •  RAM libre : ${freeRam?.let { "$it Mo" } ?: "?"}",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (serviceRunning) {
+                Text(serviceMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+}
+
+private fun modelLabel(state: VlmState, modelName: String?): String = when (state) {
+    VlmState.READY -> "prêt (${modelName ?: "local"})"
+    VlmState.LOADING -> "chargement…"
+    VlmState.ERROR -> "erreur"
+    VlmState.UNLOADED -> "déchargé"
+}
+
+@Composable
+private fun ControlsTab(
+    wakeEnabled: Boolean,
+    onWakeChange: (Boolean) -> Unit,
+    autoOcrEnabled: Boolean,
+    onAutoOcrChange: (Boolean) -> Unit,
+    transcriptionEnabled: Boolean,
+    onTranscriptionChange: (Boolean) -> Unit,
+    autoSpeakEnabled: Boolean,
+    onAutoSpeakChange: (Boolean) -> Unit,
+    wakePhrase: String,
+    onWakePhraseChange: (String) -> Unit,
+    ttsLanguage: String,
+    onTtsLanguageChange: (String) -> Unit,
+    webhookUrl: String,
+    onWebhookUrlChange: (String) -> Unit,
+    webhookToken: String,
+    onWebhookTokenChange: (String) -> Unit,
+    onTestStatus: () -> Unit,
+) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
+        SectionTitle("Réactivité")
+        SwitchRow(
+            "Wake word hors-ligne",
+            "Vosk local dans un service de premier plan ; « hey cyan » ouvre la commande.",
+            wakeEnabled,
+            onWakeChange,
+        )
+        AgentField(wakePhrase, onWakePhraseChange, "Mot-clé (ex. hey cyan)")
+        AgentField(ttsLanguage, onTtsLanguageChange, "Langue TTS (ex. fr)")
+        Spacer(Modifier.height(8.dp))
+
+        SectionTitle("Capture & notes")
+        SwitchRow(
+            "OCR automatique",
+            "Après une photo de l'agent : texte extrait localement, associé à l'image et à une note.",
+            autoOcrEnabled,
+            onAutoOcrChange,
+        )
+        SwitchRow(
+            "Transcription nommée",
+            "Chaque commande vocale est enregistrée avec titre, type, tags et résumé locaux.",
+            transcriptionEnabled,
+            onTranscriptionChange,
+        )
+        SwitchRow(
+            "Lire la réponse (TTS)",
+            "La réponse courte est lue dans les haut-parleurs des lunettes ou du téléphone.",
+            autoSpeakEnabled,
+            onAutoSpeakChange,
+        )
+        Spacer(Modifier.height(8.dp))
+
+        SectionTitle("Automatisation")
+        AgentField(webhookUrl, onWebhookUrlChange, "URL de webhook (ex. http://192.168.1.20:8080/agent)")
+        AgentField(
+            value = webhookToken,
+            onValueChange = onWebhookTokenChange,
+            label = "Jeton Bearer (optionnel)",
+            password = true,
+        )
+        OutlinedButton(onClick = onTestStatus) {
+            Text("Tester get_glasses_status")
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun ModelsTab(
+    localPath: String,
+    importing: Boolean,
+    vlmState: VlmState,
+    vlmMessage: String?,
+    remoteEnabled: Boolean,
+    onRemoteEnabledChange: (Boolean) -> Unit,
+    remoteBaseUrl: String,
+    onRemoteBaseUrlChange: (String) -> Unit,
+    remoteApiKey: String,
+    onRemoteApiKeyChange: (String) -> Unit,
+    remoteModel: String,
+    onRemoteModelChange: (String) -> Unit,
+    idleUnload: Int,
+    onIdleUnloadChange: (Int) -> Unit,
+    onPickModel: () -> Unit,
+    onLoadModel: () -> Unit,
+    onUnloadModel: () -> Unit,
+) {
+    var idleText by remember(idleUnload) { mutableStateOf(idleUnload.toString()) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
+        SectionTitle("VLM local (LiteRT-LM)")
+        Text(
+            if (localPath.isBlank()) "Aucun fichier sélectionné." else localPath,
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Text(
+            when (vlmState) {
+                VlmState.READY -> "Chargé : ${vlmMessage ?: "prêt"}"
+                VlmState.LOADING -> "Chargement en cours…"
+                VlmState.ERROR -> "Erreur : ${vlmMessage ?: "chargement impossible"}"
+                VlmState.UNLOADED -> vlmMessage ?: "Déchargé"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onPickModel, enabled = !importing) {
+                Text(if (importing) "Import…" else "Choisir un modèle")
+            }
+            OutlinedButton(onClick = onLoadModel, enabled = localPath.isNotBlank() && !importing && vlmState != VlmState.LOADING) {
+                Text("Charger")
+            }
+            OutlinedButton(onClick = onUnloadModel, enabled = vlmState == VlmState.READY) {
+                Text("Décharger")
+            }
+        }
+        AgentField(idleText, { value -> idleText = value.filter { it.isDigit() } }, "Déchargement après inactivité (secondes)")
+        OutlinedButton(onClick = { idleText.toIntOrNull()?.let(onIdleUnloadChange) }) {
+            Text("Appliquer le délai")
+        }
+        Text(
+            "Le modèle est déchargé de la mémoire après ${idleUnload}s sans requête, et immédiatement via « Décharger ». " +
+                "Il est rechargé à la première commande.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Spacer(Modifier.height(16.dp))
+
+        SectionTitle("VLM distant (OpenAI-compatible)")
+        SwitchRow(
+            "Utiliser le serveur distant en priorité",
+            "En cas d'échec, l'agent retombe sur le modèle local s'il est configuré.",
+            remoteEnabled,
+            onRemoteEnabledChange,
+        )
+        AgentField(remoteBaseUrl, onRemoteBaseUrlChange, "URL de base (ex. http://hôte:11434/v1)")
+        AgentField(remoteModel, onRemoteModelChange, "Modèle distant")
+        AgentField(remoteApiKey, onRemoteApiKeyChange, "Clé API (optionnelle)", password = true)
+        Text(
+            "Les images sont envoyées en base64 uniquement lorsque le mode distant est actif.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun HistoryTab(
+    notes: List<com.custom.agent.storage.AgentNoteEntity>,
+    ocrRows: List<com.custom.agent.storage.AgentOcrEntity>,
+) {
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item { SectionTitle("Notes nommées (${notes.size})") }
+        if (notes.isEmpty()) {
+            item { EmptyLine("Aucune transcription ni note enregistrée.") }
+        }
+        items(notes, key = { "n${it.id}" }) { note ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp)) {
+                    Text(note.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "${note.type} • ${note.tags} • ${noteDate(note.createdAt)} • ${note.source}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(note.content, style = MaterialTheme.typography.bodySmall, maxLines = 6)
+                }
+            }
+        }
+        item { Spacer(Modifier.height(8.dp)); SectionTitle("OCR (${ocrRows.size})") }
+        if (ocrRows.isEmpty()) {
+            item { EmptyLine("Aucun OCR enregistré.") }
+        }
+        items(ocrRows, key = { "o${it.id}" }) { row ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp)) {
+                    Text(noteDate(row.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    Text(row.text.ifBlank { "(texte vide)" }, style = MaterialTheme.typography.bodySmall, maxLines = 6)
+                    Text(row.imagePath, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DebugTab(
+    logs: List<com.custom.agent.core.AgentLogEntry>,
+    onRunCommand: (String, () -> Unit) -> Unit,
+    onRunRawTool: (String) -> Unit,
+    onClearLogs: () -> Unit,
+) {
+    var command by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var rawTool by remember { mutableStateOf("{\"tool\":\"get_glasses_status\",\"args\":{}}") }
+    Column(Modifier.fillMaxSize().padding(vertical = 12.dp)) {
+        SectionTitle("Tool calling")
+        AgentField(command, { command = it }, "Commande (ex. lis le panneau, puis enregistre une note)")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                if (command.isNotBlank() && !busy) {
+                    busy = true
+                    onRunCommand(command) { busy = false }
+                }
+            }, enabled = !busy) {
+                Text(if (busy) "Exécution…" else "Exécuter")
+            }
+            OutlinedButton(onClick = { onRunRawTool(rawTool) }, enabled = !busy) {
+                Text("Tester le JSON")
+            }
+        }
+        AgentField(rawTool, { rawTool = it }, "Appel d'outil brut")
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Journal (${logs.size})", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            OutlinedButton(onClick = onClearLogs) { Text("Vider") }
+        }
+        LazyColumn(Modifier.fillMaxSize().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            items(logs, key = { "${it.timestamp}-${it.message.hashCode()}" }) { entry ->
+                Text(
+                    "${entry.formattedTime()} [${entry.level}] ${entry.message}",
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
+    )
+}
+
+@Composable
+private fun EmptyLine(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.width(8.dp))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun AgentField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    password: Boolean = false,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        singleLine = true,
+        visualTransformation = if (password) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+    )
+}
+
+private fun noteDate(timestamp: Long): String =
+    SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date(timestamp))

@@ -101,6 +101,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <!-- Custom embedded agent (isolated com.custom.agent package): its own launcher entry. -->
+        <activity
+            android:name=".custom.agent.ui.AgentActivity"
+            android:exported="true"
+            android:label="@string/custom_agent_app_name"
+            android:launchMode="singleTop" >
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <!-- Meta AI registration callback (cyanbridge://): forwards to the Meta setup screen in MainActivity. -->
         <activity android:name=".ui.MetaPairingActivity" android:exported="true" android:launchMode="singleTask" android:label="@string/meta_pairing_title" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:noHistory="true">
             <intent-filter>
@@ -179,6 +190,10 @@
                 <action android:name="com.fersaiyan.cyanbridge.AI_IMAGE_PROFILE" />
             </intent-filter>
         </receiver>
+        <service
+            android:name=".custom.agent.voice.AgentWakeService"
+            android:exported="false"
+            android:foregroundServiceType="microphone|connectedDevice" />
         <service android:name=".audio.MeetingCaptureService" android:exported="false" android:foregroundServiceType="microphone" />
         <service android:name=".localagent.TaskerLocalAgentService" android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name=".media.autocapture.AutoAudioCaptureService" android:exported="false" android:foregroundServiceType="dataSync" />

@@ -199,3 +199,6 @@ worklog.md
 /android/CyanBridge/docs/TUNEBUDS_MEDIA_COMMAND_AUDIT.md
 /android/CyanBridge/docs/HEYCYAN_BLE_PHOTO_ISSUE_23_AUDIT.md
 /docs/EMULATOR_RETENTION.md
+
+# Local fork deliverables (APK copies and checksums); build outputs stay ignored.
+artifacts/
