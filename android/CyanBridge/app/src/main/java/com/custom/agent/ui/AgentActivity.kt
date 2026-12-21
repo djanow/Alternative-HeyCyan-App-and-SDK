@@ -94,6 +94,7 @@ private fun AgentScreen() {
     val transcriptionEnabled by prefs.transcriptionEnabled.collectAsState()
     val journalEnabled by prefs.journalEnabled.collectAsState()
     val gestureEnabled by prefs.gestureEnabled.collectAsState()
+    val faceMemoryEnabled by prefs.faceMemoryEnabled.collectAsState()
     val autoSpeakEnabled by prefs.autoSpeakEnabled.collectAsState()
     val wakePhrase by prefs.wakePhrase.collectAsState()
     val ttsLanguage by prefs.ttsLanguage.collectAsState()
@@ -167,6 +168,7 @@ private fun AgentScreen() {
             prefs.setWakeWordEnabled(false)
             prefs.setJournalEnabled(false)
             prefs.setGestureEnabled(false)
+            prefs.setFaceMemoryEnabled(false)
             AgentLogStore.error("Permission microphone refusée : wake word, journal et dictée désactivés")
         }
     }
@@ -205,9 +207,38 @@ private fun AgentScreen() {
     fun stopGestures() {
         prefs.setGestureEnabled(false)
         pendingGesture = false
-        context.startService(
-            Intent(context, AgentGestureService::class.java).setAction(AgentGestureService.ACTION_STOP),
-        )
+        if (!prefs.faceMemoryEnabled.value) {
+            context.startService(
+                Intent(context, AgentGestureService::class.java).setAction(AgentGestureService.ACTION_STOP),
+            )
+        }
+    }
+
+    fun startFaceMemory() {
+        val missing = permissions.filter {
+            ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+        }
+        prefs.setFaceMemoryEnabled(true)
+        if (missing.isNotEmpty()) {
+            pendingGesture = true
+            permissionLauncher.launch(missing.toTypedArray())
+        } else {
+            pendingGesture = false
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, AgentGestureService::class.java).setAction(AgentGestureService.ACTION_START),
+            )
+        }
+    }
+
+    fun stopFaceMemory() {
+        prefs.setFaceMemoryEnabled(false)
+        pendingGesture = false
+        if (!prefs.gestureEnabled.value) {
+            context.startService(
+                Intent(context, AgentGestureService::class.java).setAction(AgentGestureService.ACTION_STOP),
+            )
+        }
     }
 
     fun startJournal() {
@@ -316,6 +347,8 @@ private fun AgentScreen() {
                         onJournalChange = { enabled -> if (enabled) startJournal() else stopJournal() },
                         gestureEnabled = gestureEnabled,
                         onGestureChange = { enabled -> if (enabled) startGestures() else stopGestures() },
+                        faceMemoryEnabled = faceMemoryEnabled,
+                        onFaceMemoryChange = { enabled -> if (enabled) startFaceMemory() else stopFaceMemory() },
                         wakePhrase = wakePhrase,
                         onWakePhraseChange = prefs::setWakePhrase,
                         ttsLanguage = ttsLanguage,
@@ -469,6 +502,8 @@ private fun ControlsTab(
     onJournalChange: (Boolean) -> Unit,
     gestureEnabled: Boolean,
     onGestureChange: (Boolean) -> Unit,
+    faceMemoryEnabled: Boolean,
+    onFaceMemoryChange: (Boolean) -> Unit,
     wakePhrase: String,
     onWakePhraseChange: (String) -> Unit,
     ttsLanguage: String,
@@ -508,6 +543,12 @@ private fun ControlsTab(
             "Paume ouverte = dicter, pincement = valider, poing = annuler, balayage gauche = statut, droite = lire la scène. Lunettes HeyCyan sélectionnées.",
             gestureEnabled,
             onGestureChange,
+        )
+        SwitchRow(
+            "Mémoire des personnes (visages)",
+            "Enrôlement local automatique des visages ; résumé par personne, oubli après 30 jours si la personne n’est pas nommée. Aucune image ne quitte le téléphone.",
+            faceMemoryEnabled,
+            onFaceMemoryChange,
         )
         AgentField(wakePhrase, onWakePhraseChange, "Mot-clé (ex. hey cyan)")
         AgentField(ttsLanguage, onTtsLanguageChange, "Langue TTS (ex. fr)")

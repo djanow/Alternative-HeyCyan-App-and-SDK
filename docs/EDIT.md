@@ -61,6 +61,11 @@ bouton, batterie, OTA) reste intact ; Édit est la couche agent/voix/mémoire aj
   - balayage droit : « lis ce que je vois » (photo + OCR).
 - **OCR auto** : branché sur les photos du flux d'origine et sur `capture_photo`, avec note
   nommée associée.
+- **Mémoire des personnes** : quand la caméra des lunettes tourne, MediaPipe Face Detector
+  repère les visages et MobileNetV3 les transforme en embeddings locaux ; une personne
+  inconnue est enrôlée automatiquement, son résumé (`vue N fois, dernière apparition…`) est
+  poussé vers la mémoire PC, et elle est oubliée après 30 jours si elle n'est pas nommée.
+  Les vignettes et embeddings restent dans `files/agent_faces/` sur le téléphone.
 - **Wake word** : Vosk hors-ligne ; le service de premier plan `AgentWakeService` gère aussi
   la dictée et le journal.
 
@@ -79,9 +84,11 @@ bouton, batterie, OTA) reste intact ; Édit est la couche agent/voix/mémoire aj
 - **Voix** : la voix actuelle est Android TTS via `AssistantSpeaker`. L'objectif « voix
   féminine très naturelle, émotion et accent franco-espagnol » demande Kokoro/Sherpa‑ONNX
   (ou un fine‑tuning de voix) sur le téléphone ; non intégré dans ce lot.
-- **Mémoire visuelle et visages** : la politique est définie (enrôlement local automatique,
-  résumé par personne, oubli après 30 jours sans nom, aucune fuite cloud) mais le module
-  FaceDetector + embeddings de visage + stockage Room/PC reste à câbler.
+- **Mémoire visuelle et visages** : l'enrôlement local automatique et l'oubli à 30 jours sont
+  câblés, mais l'embedding de visage est un MobileNetV3 générique (qualité d'identité
+  inférieure à ArcFace/FaceNet) ; le nommage manuel d'une personne et la description de scène
+  par le VLM restent à ajouter. Aucune image de visage n'est envoyée au PC, seul le résumé
+  textuel l'est.
 - **Contrôle des apps/notifications** : les outils agenda sont là ; l'accès aux notifications
   et le pilotage d'apps via l'accessibilité existante de CyanBridge restent à relier à Édit.
 - **OpenCV** : les gestes utilisent MediaPipe Hand Landmarker et de la géométrie Kotlin,

@@ -30,7 +30,9 @@ import com.fersaiyan.cyanbridge.shared.devices.DeviceClass
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.vision.core.RunningMode
+import com.google.mediapipe.tasks.vision.facedetector.FaceDetector
 import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker
+import com.google.mediapipe.tasks.vision.imageembedder.ImageEmbedder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -49,6 +51,10 @@ class AgentGestureService : Service() {
     private var manager: LivePreviewManager? = null
     private var lease: GlassesSessionLease? = null
     private var landmarker: HandLandmarker? = null
+    private var faceDetector: FaceDetector? = null
+    private var imageEmbedder: ImageEmbedder? = null
+    private val faceStore by lazy { AgentFaceStore(applicationContext) }
+    private var lastFaceAt = 0L
     private var started = false
     private var lastGesture: HandGesture? = null
     private var lastGestureAt = 0L
@@ -63,12 +69,12 @@ class AgentGestureService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             core.prefs.setGestureEnabled(false)
+            core.prefs.setFaceMemoryEnabled(false)
             stopGesture("Arrêté")
             stopSelf()
             return START_NOT_STICKY
         }
-        if (intent?.action == ACTION_START) core.prefs.setGestureEnabled(true)
-        if (!core.prefs.gestureEnabled.value) {
+        if (!core.prefs.gestureEnabled.value && !core.prefs.faceMemoryEnabled.value) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -117,7 +123,7 @@ class AgentGestureService : Service() {
             )
             started = true
             AgentGestureStatus.update(true, "Gestes actifs — main devant la caméra des lunettes")
-            AgentLogStore.info("Service de gestes démarré")
+            AgentLogStore.info("Service vision démarré (gestes=${core.prefs.gestureEnabled.value}, visages=${core.prefs.faceMemoryEnabled.value})")
         } catch (error: Throwable) {
             fail("Gestes indisponibles : ${error.message}")
         }
@@ -137,15 +143,87 @@ class AgentGestureService : Service() {
             val landmarks = result.landmarks().firstOrNull()?.map { HandLandmark(it.x(), it.y(), it.z()) }
             if (landmarks.isNullOrEmpty()) {
                 classifier.reset()
-            } else {
+            } else if (core.prefs.gestureEnabled.value) {
                 classifier.classify(landmarks, SystemClock.elapsedRealtime())?.let(::onGesture)
             }
+            if (core.prefs.faceMemoryEnabled.value) maybeProcessFace(bitmap, SystemClock.elapsedRealtime())
         } catch (error: Throwable) {
             AgentLogStore.warn("Analyse de geste impossible : ${error.message}")
         } finally {
             if (scaled != null && scaled !== bitmap) scaled.recycle()
             bitmap.recycle()
             busy.set(false)
+        }
+    }
+
+
+    private fun maybeProcessFace(bitmap: Bitmap, now: Long) {
+        if (now - lastFaceAt < 2_000L) return
+        lastFaceAt = now
+        try {
+            ensureFaceEngines()
+            val detector = faceDetector ?: return
+            val result = detector.detect(BitmapImageBuilder(bitmap).build())
+            val box = result.detections().firstOrNull()?.boundingBox() ?: return
+            val marginX = box.width() * 0.25f
+            val marginY = box.height() * 0.25f
+            val left = (box.left - marginX).toInt().coerceAtLeast(0)
+            val top = (box.top - marginY).toInt().coerceAtLeast(0)
+            val right = (box.right + marginX).toInt().coerceAtMost(bitmap.width)
+            val bottom = (box.bottom + marginY).toInt().coerceAtMost(bitmap.height)
+            if (right - left < 24 || bottom - top < 24) return
+            val crop = Bitmap.createBitmap(bitmap, left, top, right - left, bottom - top)
+            val scaled = Bitmap.createScaledBitmap(crop, 224, 224, false)
+            try {
+                val embeddings = imageEmbedder?.embed(BitmapImageBuilder(scaled).build())
+                    ?.embeddingResult()?.embeddings().orEmpty()
+                val vector = embeddings.firstOrNull()?.floatEmbedding() ?: return
+                val record = faceStore.matchOrEnroll(vector, scaled, now)
+                if (record.encounters == 1 || record.encounters % 5 == 0) {
+                    core.editBackend.enqueueUpsert(
+                        text = record.summary,
+                        kind = "person",
+                        source = "vision",
+                        clientId = "face-${record.id}",
+                        metadata = mapOf("named" to record.label, "encounters" to record.encounters),
+                    )
+                }
+            } finally {
+                if (scaled !== crop) scaled.recycle()
+                crop.recycle()
+            }
+        } catch (error: Throwable) {
+            AgentLogStore.warn("Analyse de visage impossible : ${error.message}")
+        }
+    }
+
+    private fun ensureFaceEngines() {
+        if (faceDetector != null && imageEmbedder != null) return
+        synchronized(this) {
+            if (faceDetector == null) {
+                faceDetector = FaceDetector.createFromOptions(
+                    this,
+                    FaceDetector.FaceDetectorOptions.builder()
+                        .setBaseOptions(
+                            BaseOptions.builder().setModelAssetPath("custom_agent/blaze_face_short_range.tflite").build()
+                        )
+                        .setRunningMode(RunningMode.IMAGE)
+                        .setMinDetectionConfidence(0.5f)
+                        .build(),
+                )
+            }
+            if (imageEmbedder == null) {
+                imageEmbedder = ImageEmbedder.createFromOptions(
+                    this,
+                    ImageEmbedder.ImageEmbedderOptions.builder()
+                        .setBaseOptions(
+                            BaseOptions.builder().setModelAssetPath("custom_agent/mobilenet_v3_small.tflite").build()
+                        )
+                        .setRunningMode(RunningMode.IMAGE)
+                        .setL2Normalize(true)
+                        .build(),
+                )
+            }
         }
     }
 
@@ -198,6 +276,7 @@ class AgentGestureService : Service() {
         AgentLogStore.error(message)
         AgentGestureStatus.update(false, message)
         core.prefs.setGestureEnabled(false)
+        core.prefs.setFaceMemoryEnabled(false)
         stopGesture(message)
         stopSelf()
     }
@@ -209,6 +288,10 @@ class AgentGestureService : Service() {
         manager = null
         runCatching { landmarker?.close() }
         landmarker = null
+        runCatching { faceDetector?.close() }
+        faceDetector = null
+        runCatching { imageEmbedder?.close() }
+        imageEmbedder = null
         lease?.let { runCatching { GlassesSessionCoordinator.release(it) } }
         lease = null
         AgentGestureStatus.update(false, message)
