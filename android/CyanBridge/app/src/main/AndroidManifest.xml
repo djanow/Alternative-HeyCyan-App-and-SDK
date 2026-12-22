@@ -66,7 +66,7 @@
     </queries>
 
     <application
-        android:name=".ui.MyApplication"
+        android:name="${applicationClass}"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -107,6 +107,7 @@
         <activity
             android:name=".custom.agent.ui.AgentActivity"
             android:exported="true"
+            android:enabled="${agentLauncherEnabled}"
             android:label="${agentLabel}"
             android:launchMode="singleTop" >
             <intent-filter>

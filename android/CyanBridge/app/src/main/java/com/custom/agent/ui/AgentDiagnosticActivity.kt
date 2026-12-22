@@ -13,6 +13,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import com.fersaiyan.cyanbridge.diagnostics.CrashRecorder
 import java.util.Date
 
@@ -71,14 +72,27 @@ class AgentDiagnosticActivity : Activity() {
         })
         root.addView(Button(this).apply {
             text = "Ouvrir Édit"
-            setOnClickListener { startActivity(Intent(this@AgentDiagnosticActivity, AgentActivity::class.java)) }
-        })
-        root.addView(Button(this).apply {
-            text = "Ouvrir CyanBridge classique"
             setOnClickListener {
-                startActivity(Intent(this@AgentDiagnosticActivity, com.fersaiyan.cyanbridge.MainActivity::class.java))
+                runCatching { startActivity(Intent(this@AgentDiagnosticActivity, AgentActivity::class.java)) }
+                    .onFailure {
+                        Toast.makeText(
+                            this@AgentDiagnosticActivity,
+                            "Édit n'est pas disponible dans cette version diagnostic",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
             }
         })
+        if (application.javaClass.simpleName == "MyApplication") {
+            root.addView(Button(this).apply {
+                text = "Ouvrir CyanBridge classique"
+                setOnClickListener {
+                    runCatching {
+                        startActivity(Intent(this@AgentDiagnosticActivity, com.fersaiyan.cyanbridge.MainActivity::class.java))
+                    }
+                }
+            })
+        }
         setContentView(root)
     }
 
