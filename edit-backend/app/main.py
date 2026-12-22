@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 from typing import Any
 
@@ -213,7 +214,27 @@ def build_default_app() -> FastAPI:
     settings = load_settings()
     llm = OllamaClient(settings.llm_base_url, settings.llm_model, settings.embed_model, settings.request_timeout_s)
     memory = MemoryStore.local(settings.qdrant_path, settings.collection, llm.embed)
-    return create_app(settings, llm, memory)
+    app = create_app(settings, llm, memory)
+
+    @app.on_event("startup")
+    async def warmup() -> None:
+        # Keep the 7B model loaded so the first phone question is fast. The API is ready
+        # immediately; the preload runs in the background and is harmless if Ollama is down.
+        async def load() -> None:
+            try:
+                await llm.chat(
+                    {
+                        "messages": [{"role": "user", "content": "ping"}],
+                        "max_tokens": 1,
+                        "temperature": 0.0,
+                    }
+                )
+            except Exception as error:  # noqa: BLE001 - warmup must never break startup
+                print(f"Édit warmup ignoré : {error}", flush=True)
+
+        asyncio.create_task(load())
+
+    return app
 
 
 app = build_default_app()
