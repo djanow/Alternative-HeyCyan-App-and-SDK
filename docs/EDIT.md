@@ -73,7 +73,9 @@ bouton, batterie, OTA) reste intact ; Édit est la couche agent/voix/mémoire aj
   poussé vers la mémoire PC, et elle est oubliée après 30 jours si elle n'est pas nommée.
   Les vignettes et embeddings restent dans `files/agent_faces/` sur le téléphone.
 - **Wake word** : Vosk hors-ligne ; le service de premier plan `AgentWakeService` gère aussi
-  la dictée et le journal.
+  la dictée et le journal. L'UI permet d'enregistrer une phrase (2,5 s), de la transcrire
+  localement et de l'utiliser comme mot-clé textuel personnalisé. Ce n'est pas encore un
+  modèle acoustique entraîné sur la voix de l'utilisateur.
 
 ## Parcours d'une commande
 

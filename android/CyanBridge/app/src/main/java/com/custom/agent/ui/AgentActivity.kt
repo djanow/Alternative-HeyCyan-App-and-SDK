@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,6 +36,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +62,7 @@ import com.custom.agent.gesture.AgentGestureStatus
 import com.custom.agent.storage.AgentModelStore
 import com.custom.agent.voice.AgentServiceStatus
 import com.custom.agent.voice.AgentWakeService
+import com.custom.agent.voice.AgentWakeWordEnroller
 import com.custom.agent.vision.VlmState
 import com.fersaiyan.cyanbridge.ui.theme.CyanBridgeTheme
 import com.google.gson.JsonObject
@@ -126,6 +129,11 @@ private fun AgentScreen() {
     var pendingDictation by remember { mutableStateOf(false) }
     var pendingJournal by remember { mutableStateOf(false) }
     var pendingGesture by remember { mutableStateOf(false) }
+    var pendingEnroll by remember { mutableStateOf(false) }
+    var showWakeWordDialog by remember { mutableStateOf(false) }
+    var enrollBusy by remember { mutableStateOf(false) }
+    var enrollText by remember { mutableStateOf("") }
+    var enrollError by remember { mutableStateOf<String?>(null) }
     var deviceStatus by remember { mutableStateOf(core.tools.glassesStatus()) }
 
     val permissions = remember {
@@ -139,7 +147,10 @@ private fun AgentScreen() {
         val microphone = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         if (microphone) {
-            if (pendingGesture) {
+            if (pendingEnroll) {
+                pendingEnroll = false
+                showWakeWordDialog = true
+            } else if (pendingGesture) {
                 pendingGesture = false
                 ContextCompat.startForegroundService(
                     context,
@@ -167,6 +178,7 @@ private fun AgentScreen() {
             pendingDictation = false
             pendingJournal = false
             pendingGesture = false
+            pendingEnroll = false
             prefs.setWakeWordEnabled(false)
             prefs.setJournalEnabled(false)
             prefs.setGestureEnabled(false)
@@ -187,6 +199,35 @@ private fun AgentScreen() {
                     .onFailure { AgentLogStore.error("Import du modèle impossible", it) }
                 importing = false
             }
+        }
+    }
+
+    fun resumeWakeAfterEnrollment() {
+        if (prefs.wakeWordEnabled.value && !prefs.journalEnabled.value) {
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, AgentWakeService::class.java).setAction(AgentWakeService.ACTION_START),
+            )
+        }
+    }
+
+    fun openWakeWordEnrollment() {
+        if (prefs.journalEnabled.value) {
+            AgentLogStore.warn("Coupe le journal de journée avant d'enregistrer un wake word")
+            return
+        }
+        if (prefs.wakeWordEnabled.value) {
+            context.stopService(Intent(context, AgentWakeService::class.java))
+        }
+        val missing = permissions.filter {
+            ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isNotEmpty()) {
+            pendingEnroll = true
+            permissionLauncher.launch(missing.toTypedArray())
+        } else {
+            pendingEnroll = false
+            showWakeWordDialog = true
         }
     }
 
@@ -383,6 +424,7 @@ private fun AgentScreen() {
                         onSceneMemoryChange = { enabled -> if (enabled) startSceneMemory() else stopSceneMemory() },
                         wakePhrase = wakePhrase,
                         onWakePhraseChange = prefs::setWakePhrase,
+                        onRecordWakeWord = { openWakeWordEnrollment() },
                         ttsLanguage = ttsLanguage,
                         onTtsLanguageChange = prefs::setTtsLanguage,
                         webhookUrl = webhookUrl,
@@ -476,6 +518,79 @@ private fun AgentScreen() {
             }
         }
     }
+
+    if (showWakeWordDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!enrollBusy) {
+                    showWakeWordDialog = false
+                    resumeWakeAfterEnrollment()
+                }
+            },
+            title = { Text("Enregistrer un wake word") },
+            text = {
+                Column {
+                    Text(
+                        "Dis ton mot-clé (par exemple « Hey Édit »), puis appuie sur Enregistrer. " +
+                            "Le téléphone écoute 2,5 s et le transcrit localement.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    if (enrollBusy) {
+                        Text("Enregistrement et transcription…", style = MaterialTheme.typography.bodyMedium)
+                    } else if (enrollText.isNotBlank()) {
+                        AgentField(enrollText, { enrollText = it }, "Mot-clé reconnu (modifiable)")
+                    }
+                    enrollError?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                enrollBusy = true
+                                enrollError = null
+                                enrollText = ""
+                                runCatching { AgentWakeWordEnroller.recordAndTranscribe(context) }
+                                    .onSuccess { text ->
+                                        if (text.isBlank()) enrollError = "Aucune parole détectée. Réessaie en parlant plus fort."
+                                        else enrollText = text
+                                    }
+                                    .onFailure { enrollError = it.message ?: "Enregistrement impossible" }
+                                enrollBusy = false
+                            }
+                        },
+                        enabled = !enrollBusy,
+                    ) {
+                        Text(if (enrollText.isBlank()) "Enregistrer" else "Recommencer")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val phrase = enrollText.trim()
+                        if (phrase.isNotEmpty()) {
+                            prefs.setWakePhrase(phrase)
+                            AgentLogStore.info("Wake word enregistré : « $phrase »")
+                            showWakeWordDialog = false
+                            resumeWakeAfterEnrollment()
+                        }
+                    },
+                    enabled = !enrollBusy && enrollText.isNotBlank(),
+                ) { Text("Utiliser ce mot-clé") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showWakeWordDialog = false
+                        resumeWakeAfterEnrollment()
+                    },
+                    enabled = !enrollBusy,
+                ) { Text("Annuler") }
+            },
+        )
+    }
 }
 
 @Composable
@@ -544,6 +659,7 @@ private fun ControlsTab(
     onSceneMemoryChange: (Boolean) -> Unit,
     wakePhrase: String,
     onWakePhraseChange: (String) -> Unit,
+    onRecordWakeWord: () -> Unit,
     ttsLanguage: String,
     onTtsLanguageChange: (String) -> Unit,
     webhookUrl: String,
@@ -596,6 +712,11 @@ private fun ControlsTab(
             onSceneMemoryChange,
         )
         AgentField(wakePhrase, onWakePhraseChange, "Mot-clé (ex. hey cyan)")
+        OutlinedButton(onClick = onRecordWakeWord) { Text("Enregistrer un wake word") }
+        Text(
+            "Enregistre une phrase courte, la transcrit localement avec Vosk et l’utilise comme mot-clé. Ce n’est pas un modèle acoustique entraîné : le reconnaissance reste textuelle.",
+            style = MaterialTheme.typography.bodySmall,
+        )
         AgentField(ttsLanguage, onTtsLanguageChange, "Langue TTS (ex. fr)")
         Spacer(Modifier.height(8.dp))
 

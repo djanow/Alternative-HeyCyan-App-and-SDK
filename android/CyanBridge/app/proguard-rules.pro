@@ -47,6 +47,10 @@
 # reflection in PlatformFilePaths/BatteryResponseParser, workers and services by name).
 -keep class com.fersaiyan.** { *; }
 
+# The isolated embedded agent layer (com.custom.agent.*) is referenced by Compose
+# lambdas and service callbacks; keep it whole like the app package.
+-keep class com.custom.** { *; }
+
 # Vendor glasses SDKs and native-backed libraries. Most ship no consumer ProGuard rules and use
 # reflection, JNI callbacks or obfuscated internals, so keep them whole.
 -keep class com.oudmon.** { *; }

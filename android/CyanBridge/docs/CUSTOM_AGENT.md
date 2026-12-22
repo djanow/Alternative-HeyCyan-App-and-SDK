@@ -14,7 +14,7 @@ dans le manifeste (activité `AgentActivity` + service `AgentWakeService`).
 | VLM distant | Endpoint OpenAI-compatible (`/v1/chat/completions`), image en base64 | `vision` |
 | Déchargement | Minuteur d'inactivité (180 s par défaut, réglable) + bouton Décharger | `vision` |
 | OCR auto | ML Kit Text Recognition (modèle latin embarqué, hors-ligne) | `vision` |
-| Wake word | Vosk hors-ligne, grammaire limitée au mot-clé, service de premier plan | `voice` |
+| Wake word | Vosk hors-ligne, grammaire limitée au mot-clé, service de premier plan ; enregistrement d'une phrase et transcription locale | `voice` |
 | VAD / fin de phrase | Détecteur d'énergie local, 1,2 s de silence | `voice` |
 | STT | Reconnaissance Vosk plein vocabulaire après le mot-clé | `voice` |
 | TTS | Pile TTS existante de CyanBridge (`AssistantSpeaker`), donc route A2DP/SCO des lunettes | `voice` |
@@ -84,6 +84,10 @@ L'UI demande ces permissions au moment d'activer le wake word. Le refus du micro
 désactive proprement l'interrupteur et l'écrit dans le journal.
 
 ## Installer un VLM local
+
+Le bouton **Enregistrer un wake word** coupe le service d'écoute le temps de la
+capture, enregistre 2,5 s, transcrit la phrase avec Vosk et la propose comme mot-clé
+(modifiable). C'est un mot-clé textuel personnalisé, pas un modèle acoustique entraîné.
 
 L'OCR auto est aussi branché sur les photos du flux de questions lunettes d'origine par
 `AgentPhotoHooks.onPhotoReady` : l'image est copiée dans `files/agent_photos/` et océrisée
