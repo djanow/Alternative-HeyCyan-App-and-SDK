@@ -41,6 +41,8 @@ bouton, batterie, OTA) reste intact ; Édit est la couche agent/voix/mémoire aj
   rapide aux réglages, **Mise en route** (micro, wake word, PC, lunettes, VLM) et carte
   « conseil d’Astérix » (avec un mode démo si aucun VLM n’est chargé). Le bouton **Tester la
   voix dans les lunettes** de l’onglet Lunettes permet de vérifier la sortie audio.
+- **Conversation** : le téléphone garde les 6 derniers échanges et les injecte dans le prompt
+  pour que les relances (« et demain ? », « et pour Claire ? ») restent contextuelles.
 - **Brief du jour** : bouton sur l’accueil ; agenda du jour, notifications et derniers souvenirs
   sont synthétisés en français par le cerveau PC (repli local si aucun VLM), enregistrés en note
   `BRIEF` et lus à voix haute.
