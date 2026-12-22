@@ -125,7 +125,7 @@ private fun AgentScreen() {
     val ocrRows by core.repository.ocr.collectAsState(initial = emptyList())
     val logs by AgentLogStore.entries.collectAsState()
 
-    var selectedTab by remember { mutableStateOf(0) }
+    var selectedTab by remember { mutableStateOf(1) }
     var importing by remember { mutableStateOf(false) }
     var pendingDictation by remember { mutableStateOf(false) }
     var pendingJournal by remember { mutableStateOf(false) }
@@ -455,12 +455,12 @@ private fun AgentScreen() {
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Agent IA") }) },
+        topBar = { TopAppBar(title = { Text("Édit") }) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             AgentStatusCard(deviceStatus, vlmStatus.state, vlmStatus.modelName, serviceRunning, serviceMessage, gestureRunning, gestureMessage)
             ScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 16.dp) {
-                listOf("Accueil", "Wake", "Contrôles", "Modèles", "Historique", "Debug").forEachIndexed { index, title ->
+                listOf("Accueil", "Mot-clé", "Contrôles", "Modèles", "Historique", "Debug").forEachIndexed { index, title ->
                     Tab(selected = selectedTab == index, onClick = { selectedTab = index }, text = { Text(title) })
                 }
             }
@@ -939,7 +939,7 @@ private fun WakeWordTab(
 ) {
     var phrase by remember(wakePhrase) { mutableStateOf(wakePhrase) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
-        SectionTitle("Wake word d’Édit")
+        SectionTitle("Mot-clé de réveil d’Édit")
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
                 Text(
