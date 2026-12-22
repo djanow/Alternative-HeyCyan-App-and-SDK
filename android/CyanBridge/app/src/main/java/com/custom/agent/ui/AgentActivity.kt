@@ -141,6 +141,7 @@ private fun AgentScreen() {
     }
     var glassesBusy by remember { mutableStateOf(false) }
     var firmwareSummary by remember { mutableStateOf("") }
+    var briefBusy by remember { mutableStateOf(false) }
     var showWakeWordDialog by remember { mutableStateOf(false) }
     var enrollBusy by remember { mutableStateOf(false) }
     var enrollText by remember { mutableStateOf("") }
@@ -356,6 +357,23 @@ private fun AgentScreen() {
         )
     }
 
+    fun generateBrief() {
+        if (briefBusy) return
+        scope.launch {
+            briefBusy = true
+            val brief = runCatching { core.dailyBrief.generate() }
+                .getOrElse { error ->
+                    AgentLogStore.error("Brief du jour impossible", error)
+                    "Je n'ai pas réussi à préparer le brief."
+                }
+            AgentLogStore.add("BRIEF", brief)
+            if (core.prefs.autoSpeakEnabled.value) {
+                runCatching { core.speaker.speak(brief, core.prefs.ttsLanguage.value) }
+            }
+            briefBusy = false
+        }
+    }
+
     fun testVoice() {
         scope.launch {
             val ok = runCatching {
@@ -557,6 +575,8 @@ private fun AgentScreen() {
                                 AgentLogStore.add("PC", result.take(1200))
                             }
                         },
+                        briefBusy = briefBusy,
+                        onBrief = { generateBrief() },
                         onOpenClassic = {
                             runCatching {
                                 context.startActivity(Intent(context, com.fersaiyan.cyanbridge.MainActivity::class.java))
@@ -989,6 +1009,8 @@ private fun DashboardTab(
     onOpenModels: () -> Unit,
     micGranted: Boolean,
     onTestBackend: () -> Unit,
+    briefBusy: Boolean,
+    onBrief: () -> Unit,
     onOpenClassic: () -> Unit,
     notes: List<com.custom.agent.storage.AgentNoteEntity>,
     glassesStatus: JsonObject,
@@ -1100,15 +1122,20 @@ private fun DashboardTab(
         SectionTitle("Actions rapides")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onDictate, modifier = Modifier.weight(1f)) { Text("Dicter une note") }
+            Button(onClick = onBrief, enabled = !briefBusy, modifier = Modifier.weight(1f)) {
+                Text(if (briefBusy) "Brief…" else "Brief du jour")
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onSummarizeDay, modifier = Modifier.weight(1f)) { Text("Résumer la journée") }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onOpenHistory, modifier = Modifier.weight(1f)) { Text("Historique") }
-            OutlinedButton(onClick = onOpenSettings, modifier = Modifier.weight(1f)) { Text("Réglages") }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onOpenSettings, modifier = Modifier.weight(1f)) { Text("Réglages") }
             OutlinedButton(onClick = onOpenGlasses, modifier = Modifier.weight(1f)) { Text("Gérer les lunettes") }
-            OutlinedButton(onClick = onOpenClassic, modifier = Modifier.weight(1f)) { Text("CyanBridge classique") }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onOpenClassic, modifier = Modifier.weight(1f)) { Text("Ouvrir CyanBridge classique") }
         }
         SwitchRow(
             "Journal de journée",
