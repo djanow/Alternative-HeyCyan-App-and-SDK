@@ -12,6 +12,7 @@ import com.custom.agent.core.AgentNoteNaming
 import com.custom.agent.core.AgentPrefs
 import com.custom.agent.core.AgentToolExecutor
 import com.custom.agent.core.ToolResult
+import com.custom.agent.gesture.AgentFaceStore
 import com.custom.agent.notifications.AgentNotificationCache
 import com.custom.agent.storage.AgentModelStore
 import com.custom.agent.storage.AgentRepository
@@ -36,6 +37,7 @@ class AgentTools(
     private val autoOcr: AgentAutoOcr,
     private val speaker: AgentSpeaker,
 ) : AgentToolExecutor {
+    private val faceStore by lazy { AgentFaceStore(context) }
     override suspend fun execute(name: String, args: JsonObject): ToolResult = when (name) {
         "capture_photo" -> capturePhoto()
         "run_ocr" -> runOcr(args)
@@ -45,6 +47,8 @@ class AgentTools(
         "list_calendar_events" -> listCalendarEvents(args)
         "create_calendar_event" -> createCalendarEvent(args)
         "read_notifications" -> readNotifications(args)
+        "list_people" -> listPeople(args)
+        "name_person" -> namePerson(args)
         "trigger_webhook" -> triggerWebhook(args)
         else -> ToolResult(false, "Outil inconnu : $name")
     }
@@ -137,6 +141,46 @@ class AgentTools(
     }
 
 
+
+
+    private fun listPeople(args: JsonObject): ToolResult {
+        val limit = argInt(args, "limit", 10).coerceIn(1, 50)
+        val people = faceStore.list().sortedByDescending { it.lastSeenAt }.take(limit)
+        return ToolResult(
+            true,
+            JsonObject().apply {
+                addProperty("count", people.size)
+                add("people", JsonArray().apply {
+                    people.forEach { person ->
+                        add(JsonObject().apply {
+                            addProperty("face_id", person.id)
+                            addProperty("name", person.label)
+                            addProperty("summary", person.summary)
+                            addProperty("encounters", person.encounters)
+                            addProperty("last_seen_at", person.lastSeenAt)
+                            addProperty("thumbnail", person.thumbnailPath)
+                        })
+                    }
+                })
+            }.toString(),
+        )
+    }
+
+    private fun namePerson(args: JsonObject): ToolResult {
+        val id = args.get("face_id")?.takeIf { it.isJsonPrimitive }?.asString?.trim().orEmpty()
+        val name = args.get("name")?.takeIf { it.isJsonPrimitive }?.asString?.trim().orEmpty()
+        if (id.isBlank()) return ToolResult(false, "Paramètre face_id manquant")
+        val updated = faceStore.name(id, name)
+            ?: return ToolResult(false, "Personne introuvable : $id")
+        return ToolResult(
+            true,
+            JsonObject().apply {
+                addProperty("face_id", updated.id)
+                addProperty("name", updated.label)
+                addProperty("summary", updated.summary)
+            }.toString(),
+        )
+    }
 
     private fun readNotifications(args: JsonObject): ToolResult {
         val limit = argInt(args, "limit", 10).coerceIn(1, 20)

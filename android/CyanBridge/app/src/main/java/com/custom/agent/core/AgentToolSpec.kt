@@ -81,6 +81,21 @@ object AgentToolSpecs {
             ),
         ),
         ToolSpec(
+            name = "list_people",
+            description = "Liste les personnes enrôlées localement par la mémoire des visages, avec leur identifiant, nom éventuel et résumé.",
+            parameters = mapOf(
+                "limit" to ToolParameterSpec("integer", "Nombre maximum de personnes (défaut 10).", false),
+            ),
+        ),
+        ToolSpec(
+            name = "name_person",
+            description = "Donne un prénom à une personne enrôlée (ou efface son nom avec une chaîne vide).",
+            parameters = mapOf(
+                "face_id" to ToolParameterSpec("string", "Identifiant de la personne retourné par list_people.", true),
+                "name" to ToolParameterSpec("string", "Prénom ou nom à retenir (vide pour oublier le nom).", true),
+            ),
+        ),
+        ToolSpec(
             name = "trigger_webhook",
             description = "Appelle l'URL de webhook configurée par l'utilisateur avec une action et un payload.",
             parameters = mapOf(

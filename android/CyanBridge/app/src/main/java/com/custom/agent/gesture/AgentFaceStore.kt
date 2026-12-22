@@ -89,6 +89,33 @@ class AgentFaceStore(private val context: Context) {
         return records.toList()
     }
 
+    /** Names a person (or clears the name when [label] is blank) and updates their summary. */
+    @Synchronized
+    fun name(id: String, label: String): AgentFaceRecord? {
+        val index = records.indexOfFirst { it.id == id || it.id.startsWith(id) }
+        if (index < 0) return null
+        val current = records[index]
+        val now = System.currentTimeMillis()
+        val cleaned = label.trim().ifBlank { null }
+        val updated = if (cleaned == null) {
+            current.copy(
+                label = null,
+                expiresAt = now + TTL_MS,
+                summary = summaryFor(current.encounters, null, now),
+            )
+        } else {
+            current.copy(
+                label = cleaned.take(80),
+                expiresAt = null,
+                summary = summaryFor(current.encounters, cleaned.take(80), now),
+            )
+        }
+        records[index] = updated
+        persist()
+        AgentLogStore.info("Personne #${updated.id.take(8)} nommée : ${updated.label ?: "(inconnue)"}")
+        return updated
+    }
+
     @Synchronized
     fun forget(id: String) {
         val record = records.firstOrNull { it.id == id } ?: return

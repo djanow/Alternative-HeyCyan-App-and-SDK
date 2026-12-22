@@ -29,7 +29,7 @@ français ; le TTS est verrouillé sur le français.
 
 ## Outils exposés au VLM
 
-Le registre public contient neuf outils :
+Le registre public contient onze outils :
 
 1. `capture_photo()` — photo via `GlassesAiPhotoCapture` (transport natif de la famille de
    lunettes sélectionnée), enregistrée dans `files/agent_photos/`.
@@ -43,7 +43,9 @@ Le registre public contient neuf outils :
    lecture et création de rendez-vous Android avec rappel optionnel.
 7. `read_notifications(limit)` — dernières notifications du téléphone (lecture seule, via
    l'accès notifications de CyanBridge).
-8. `trigger_webhook(action, payload)` — POST JSON vers l'URL configurée, jeton Bearer
+8. `list_people(limit)` et `name_person(face_id, name)` — liste des personnes enrôlées et
+   nommage/oubli d'un prénom.
+9. `trigger_webhook(action, payload)` — POST JSON vers l'URL configurée, jeton Bearer
    optionnel.
 
 Le modèle doit répondre par un JSON unique, par exemple

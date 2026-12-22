@@ -99,9 +99,9 @@ bouton, batterie, OTA) reste intact ; Édit est la couche agent/voix/mémoire aj
   dans la persona PC.
 - **Mémoire visuelle et visages** : l'enrôlement local automatique et l'oubli à 30 jours sont
   câblés, mais l'embedding de visage est un MobileNetV3 générique (qualité d'identité
-  inférieure à ArcFace/FaceNet) ; le nommage manuel d'une personne reste à ajouter. Aucune
-  image de visage n'est envoyée au PC, seul le résumé textuel l'est ; les images de scène,
-  elles, partent au VLM PC si le mode distant est actif.
+  inférieure à ArcFace/FaceNet) ; le nommage manuel est disponible via les outils
+  `list_people` et `name_person`. Aucune image de visage n'est envoyée au PC, seul le résumé
+  textuel l'est ; les images de scène, elles, partent au VLM PC si le mode distant est actif.
 - **Contrôle des apps/notifications** : la lecture des notifications est là ; répondre aux
   notifications et piloter les apps via l'accessibilité existante de CyanBridge restent à
   relier à Édit.
