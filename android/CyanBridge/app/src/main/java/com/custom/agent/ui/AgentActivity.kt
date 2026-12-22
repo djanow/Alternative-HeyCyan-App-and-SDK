@@ -142,6 +142,8 @@ private fun AgentScreen() {
     var glassesBusy by remember { mutableStateOf(false) }
     var firmwareSummary by remember { mutableStateOf("") }
     var briefBusy by remember { mutableStateOf(false) }
+    var memorySyncBusy by remember { mutableStateOf(false) }
+    var cachedMemories by remember { mutableStateOf(0) }
     var showWakeWordDialog by remember { mutableStateOf(false) }
     var enrollBusy by remember { mutableStateOf(false) }
     var enrollText by remember { mutableStateOf("") }
@@ -357,6 +359,17 @@ private fun AgentScreen() {
         )
     }
 
+    fun syncMemory() {
+        if (memorySyncBusy) return
+        scope.launch {
+            memorySyncBusy = true
+            val synced = runCatching { core.repository.syncMemoryCache() }.getOrDefault(0)
+            cachedMemories = withContext(Dispatchers.IO) { core.repository.memoryCacheCount() }
+            AgentLogStore.info("Mémoire PC synchronisée : $synced éléments (cache total $cachedMemories)")
+            memorySyncBusy = false
+        }
+    }
+
     fun generateBrief() {
         if (briefBusy) return
         scope.launch {
@@ -530,6 +543,12 @@ private fun AgentScreen() {
         }
     }
     LaunchedEffect(Unit) {
+        cachedMemories = withContext(Dispatchers.IO) { runCatching { core.repository.memoryCacheCount() }.getOrDefault(0) }
+    }
+    LaunchedEffect(backendOnline) {
+        if (backendOnline == true) syncMemory()
+    }
+    LaunchedEffect(Unit) {
         if (prefs.wakeWordEnabled.value && serviceRunning.not() &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         ) {
@@ -577,6 +596,9 @@ private fun AgentScreen() {
                         },
                         briefBusy = briefBusy,
                         onBrief = { generateBrief() },
+                        memorySyncBusy = memorySyncBusy,
+                        cachedMemories = cachedMemories,
+                        onSyncMemory = { syncMemory() },
                         onOpenClassic = {
                             runCatching {
                                 context.startActivity(Intent(context, com.fersaiyan.cyanbridge.MainActivity::class.java))
@@ -1011,6 +1033,9 @@ private fun DashboardTab(
     onTestBackend: () -> Unit,
     briefBusy: Boolean,
     onBrief: () -> Unit,
+    memorySyncBusy: Boolean,
+    cachedMemories: Int,
+    onSyncMemory: () -> Unit,
     onOpenClassic: () -> Unit,
     notes: List<com.custom.agent.storage.AgentNoteEntity>,
     glassesStatus: JsonObject,
@@ -1093,7 +1118,12 @@ private fun DashboardTab(
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MiniStatusCard("Téléphone", "${phoneBattery?.let { "$it %" } ?: "—"}", "RAM libre ${freeRam?.let { "$it Mo" } ?: "?"}", Modifier.weight(1f))
-            MiniStatusCard("Mémoire", "${notes.size} souvenir${if (notes.size > 1) "s" else ""}", "notes, OCR, journal", Modifier.weight(1f))
+            MiniStatusCard(
+                "Mémoire",
+                "${notes.size} souvenir${if (notes.size > 1) "s" else ""}",
+                "cache PC $cachedMemories élément${if (cachedMemories > 1) "s" else ""}",
+                Modifier.weight(1f),
+            )
         }
         val allReady = micGranted && wakeEnabled && serviceRunning && backendOnline == true &&
             glassesConnected && (useRemote || vlmState == VlmState.READY)
@@ -1136,6 +1166,11 @@ private fun DashboardTab(
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onOpenClassic, modifier = Modifier.weight(1f)) { Text("Ouvrir CyanBridge classique") }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onSyncMemory, enabled = !memorySyncBusy, modifier = Modifier.weight(1f)) {
+                Text(if (memorySyncBusy) "Synchronisation…" else "Synchroniser la mémoire PC")
+            }
         }
         SwitchRow(
             "Journal de journée",

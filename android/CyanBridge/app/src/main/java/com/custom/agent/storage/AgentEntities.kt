@@ -25,3 +25,14 @@ data class AgentOcrEntity(
     val createdAt: Long = System.currentTimeMillis(),
     val noteId: Long? = null,
 )
+
+@Entity(tableName = "agent_memory")
+data class AgentMemoryEntity(
+    @PrimaryKey val id: String,
+    val text: String,
+    val kind: String? = null,
+    val source: String? = null,
+    val updatedAt: Long = 0L,
+    val createdAt: Long = 0L,
+    val metadataJson: String? = null,
+)

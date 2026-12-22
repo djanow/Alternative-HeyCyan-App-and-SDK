@@ -93,6 +93,26 @@ class EditBackendClient(context: Context, private val prefs: AgentPrefs) {
         }
     }
 
+    suspend fun exportMemories(sinceSeconds: Double = 0.0, limit: Int = 500): List<JsonObject> {
+        if (!isEnabled()) return emptyList()
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val since = String.format(java.util.Locale.US, "%.3f", sinceSeconds)
+                val connection = open("GET", "/memory/export?since=$since&limit=$limit", timeoutMs = 10_000)
+                val code = connection.responseCode
+                val response = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                connection.disconnect()
+                if (code !in 200..299) error("HTTP $code : ${response.take(200)}")
+                val items = JsonParser.parseString(response).asJsonObject.getAsJsonArray("items") ?: JsonArray()
+                items.mapNotNull { it.takeIf { element -> element.isJsonObject }?.asJsonObject }
+            }.getOrElse { error ->
+                logFailure("Export mémoire PC impossible", error)
+                emptyList()
+            }
+        }
+    }
+
     fun enqueueUpsert(
         text: String,
         kind: String,

@@ -2,6 +2,7 @@ package com.custom.agent.storage
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
@@ -21,6 +22,18 @@ interface AgentDao {
 
     @Query("UPDATE agent_ocr SET noteId = :noteId WHERE id = :ocrId")
     suspend fun linkOcrToNote(ocrId: Long, noteId: Long)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMemories(items: List<AgentMemoryEntity>)
+
+    @Query("SELECT * FROM agent_memory WHERE text LIKE '%' || :query || '%' OR kind LIKE '%' || :query || '%' ORDER BY updatedAt DESC LIMIT :limit")
+    suspend fun searchMemories(query: String, limit: Int): List<AgentMemoryEntity>
+
+    @Query("SELECT COUNT(*) FROM agent_memory")
+    suspend fun memoryCount(): Int
+
+    @Query("DELETE FROM agent_memory")
+    suspend fun clearMemories()
 
     @Query("SELECT * FROM agent_notes ORDER BY createdAt DESC LIMIT :limit")
     suspend fun recentNotes(limit: Int): List<AgentNoteEntity>
