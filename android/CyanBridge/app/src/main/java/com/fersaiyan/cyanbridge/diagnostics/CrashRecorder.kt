@@ -49,6 +49,10 @@ object CrashRecorder {
         tmp.renameTo(file)
     }
 
+    fun clearSaved(context: Context) {
+        runCatching { File(context.noBackupFilesDir, FILE).delete() }
+    }
+
     fun readSaved(context: Context): SavedCrash? = runCatching {
         val file = File(context.noBackupFilesDir, FILE)
         if (!file.isFile) return null

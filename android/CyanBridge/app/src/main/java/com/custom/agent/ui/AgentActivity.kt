@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -50,6 +51,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -64,6 +66,8 @@ import com.custom.agent.storage.AgentModelStore
 import com.custom.agent.voice.AgentServiceStatus
 import com.custom.agent.voice.AgentWakeService
 import com.custom.agent.voice.AgentWakeWordEnroller
+import com.fersaiyan.cyanbridge.diagnostics.CrashRecorder
+import com.fersaiyan.cyanbridge.diagnostics.SavedCrash
 import com.fersaiyan.cyanbridge.glasses.GlassesDeviceInfoReader
 import com.custom.agent.vision.VlmState
 import com.fersaiyan.cyanbridge.ui.theme.CyanBridgeTheme
@@ -79,11 +83,79 @@ import java.util.Locale
 class AgentActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val installedAt = runCatching { packageManager.getPackageInfo(packageName, 0).lastUpdateTime }.getOrDefault(0L)
+        val savedCrash = CrashRecorder.readSaved(applicationContext)?.takeIf { it.timeMs >= installedAt }
+        val coreResult = runCatching { AgentCore.get(applicationContext) }
         setContent {
             CyanBridgeTheme {
-                AgentScreen()
+                var dismissed by remember { mutableStateOf(false) }
+                when {
+                    savedCrash != null && !dismissed -> CrashReportScreen(
+                        saved = savedCrash,
+                        onRetry = {
+                            CrashRecorder.clearSaved(applicationContext)
+                            dismissed = true
+                        },
+                        onOpenClassic = {
+                            runCatching {
+                                startActivity(Intent(this, com.fersaiyan.cyanbridge.MainActivity::class.java))
+                            }
+                        },
+                    )
+                    coreResult.isFailure -> StartupErrorScreen(
+                        coreResult.exceptionOrNull(),
+                        onOpenClassic = {
+                            runCatching {
+                                startActivity(Intent(this, com.fersaiyan.cyanbridge.MainActivity::class.java))
+                            }
+                        },
+                    )
+                    else -> AgentScreen()
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun CrashReportScreen(
+    saved: SavedCrash,
+    onRetry: () -> Unit,
+    onOpenClassic: () -> Unit,
+) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Text("Édit — démarrage interrompu", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(
+            "Le dernier lancement s'est arrêté. Voici la pile pour diagnostic ; elle est aussi dans le rapport de support CyanBridge.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Spacer(Modifier.height(8.dp))
+        SelectionContainer {
+            Text(
+                saved.stack.take(20000),
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = onRetry) { Text("Réessayer d'ouvrir Édit") }
+        OutlinedButton(onClick = onOpenClassic) { Text("Ouvrir CyanBridge classique") }
+    }
+}
+
+@Composable
+private fun StartupErrorScreen(error: Throwable?, onOpenClassic: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Text("Édit — erreur de démarrage", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        SelectionContainer {
+            Text(
+                error?.stackTraceToString() ?: "Erreur inconnue",
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        OutlinedButton(onClick = onOpenClassic) { Text("Ouvrir CyanBridge classique") }
     }
 }
 
@@ -544,9 +616,6 @@ private fun AgentScreen() {
     }
     LaunchedEffect(Unit) {
         cachedMemories = withContext(Dispatchers.IO) { runCatching { core.repository.memoryCacheCount() }.getOrDefault(0) }
-    }
-    LaunchedEffect(backendOnline) {
-        if (backendOnline == true) syncMemory()
     }
     LaunchedEffect(Unit) {
         if (prefs.wakeWordEnabled.value && serviceRunning.not() &&

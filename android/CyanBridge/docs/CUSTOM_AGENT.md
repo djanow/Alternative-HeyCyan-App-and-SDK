@@ -33,7 +33,8 @@ Le premier onglet **Accueil** résume l'usage quotidien : bouton **Parler** (une
 mot-clé, via `AgentWakeService.ACTION_ASK`), état des lunettes, du PC et du téléphone,
 journal, résumé du jour, derniers souvenirs et carte « conseil d'Astérix » (mode démo si
 aucun VLM n'est chargé) et une carte **Mise en route** qui vérifie micro, wake word, PC,
-lunettes et VLM. La mémoire PC est exportée vers un cache Room local pour une recherche
+lunettes et VLM. En cas de crash au démarrage, l'écran suivant affiche la pile du dernier
+incident (rapports antérieurs à la mise à jour ignorés). La mémoire PC est exportée vers un cache Room local pour une recherche
 hors ligne de secours. Les 6 derniers échanges sont conservés en mémoire du processus et injectés
 dans le prompt pour les relances. Le bouton **Brief du jour** agrège agenda, notifications et souvenirs récents
 dans une note `BRIEF` lue à voix haute. L'onglet **Lunettes** regroupe le diagnostic (BLE, batterie,
