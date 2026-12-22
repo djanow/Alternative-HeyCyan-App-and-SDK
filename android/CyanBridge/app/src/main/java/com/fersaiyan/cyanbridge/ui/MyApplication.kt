@@ -131,6 +131,8 @@ class MyApplication : Application(){
         // LibVLC 3.7 scans fonts on its first video output; do it now, not in the first preview.
         com.fersaiyan.cyanbridge.media.rtsp.VlcFontCache.prewarmInBackground(this)
 
+        // Prepare small assets only for the plugins the user has switched on; no plugin is enabled here.
+        runCatching { com.fersaiyan.cyanbridge.plugins.PluginAssetPreparation.ensureForEnabledPlugins(this) }
     }
 
     private fun isLocalModelBenchmarkWorkerProcess(): Boolean {

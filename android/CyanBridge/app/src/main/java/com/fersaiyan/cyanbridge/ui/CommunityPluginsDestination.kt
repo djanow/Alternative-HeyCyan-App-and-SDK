@@ -363,6 +363,9 @@ class CommunityPluginsDestination : NavScreen() {
             tagged -> Unit
             pluginId == NativePluginIds.AUTO_AUDIO -> AutoAudioCaptureService.start(this)
         }
+        if (enabled) {
+            runCatching { com.fersaiyan.cyanbridge.plugins.PluginAssetPreparation.ensureForEnabledPlugins(this) }
+        }
     }
 
     private fun openCommunityPlugin(plugin: CommunityPluginCardData) {
