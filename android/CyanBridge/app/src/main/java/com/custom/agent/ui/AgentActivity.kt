@@ -515,6 +515,17 @@ private fun AgentScreen() {
                             }
                         },
                         onRecordWakeWord = { openWakeWordEnrollment() },
+                        onTestVoice = {
+                            scope.launch {
+                                val ok = runCatching {
+                                    core.speaker.speak(
+                                        "Bonjour, je suis Édit. Tu m'entends dans les lunettes ?",
+                                        prefs.ttsLanguage.value,
+                                    )
+                                }.getOrDefault(false)
+                                AgentLogStore.info(if (ok) "Test voix envoyé" else "Test voix non confirmé")
+                            }
+                        },
                     )
                     2 -> ControlsTab(
                         autoOcrEnabled = autoOcrEnabled,
@@ -936,6 +947,7 @@ private fun WakeWordTab(
     wakePhrase: String,
     onApplyWakePhrase: (String) -> Unit,
     onRecordWakeWord: () -> Unit,
+    onTestVoice: () -> Unit,
 ) {
     var phrase by remember(wakePhrase) { mutableStateOf(wakePhrase) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
@@ -989,6 +1001,7 @@ private fun WakeWordTab(
                 Text("Enregistrer un wake word")
             }
         }
+        OutlinedButton(onClick = onTestVoice) { Text("Tester la voix dans les lunettes") }
         Text(
             "Appliquer redémarre l’écoute si elle est active. Enregistrer coupe l’écoute, capture 2,5 s, transcrit avec Vosk et propose la phrase. C’est un mot-clé textuel personnalisé, pas un modèle acoustique entraîné.",
             style = MaterialTheme.typography.bodySmall,

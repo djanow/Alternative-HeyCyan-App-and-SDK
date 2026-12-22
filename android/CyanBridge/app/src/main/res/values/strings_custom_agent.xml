@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="custom_agent_app_name">Édit .16</string>
+    <string name="custom_agent_app_name">Édit .17</string>
     <string name="custom_agent_notification_title">Agent IA — CyanBridge</string>
     <string name="custom_agent_notification_channel">Écoute hors-ligne</string>
     <string name="custom_agent_notification_channel_description">Détection locale du mot-clé et commandes vocales de l’agent embarqué.</string>
