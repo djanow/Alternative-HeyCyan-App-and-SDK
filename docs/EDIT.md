@@ -40,6 +40,11 @@ bouton, batterie, OTA) reste intact ; Édit est la couche agent/voix/mémoire aj
   mot-clé), état lunettes/PC/téléphone, journal, résumé du jour, derniers souvenirs, accès
   rapide aux réglages et carte « conseil d’Astérix » (avec un mode démo si aucun VLM n’est
   chargé).
+- **Lunettes** : onglet dédié au diagnostic (modèle, BLE, batterie, charge, température, Wi-Fi),
+  conseils conditionnels (batterie faible, lunettes chaudes, déconnexion), actions photo /
+  lecture de scène / lecture firmware, et accès direct à CyanBridge classique pour le live, la
+  synchro média et l’OTA. Le TTS de l’agent utilise la route `STREAM_VOICE_CALL` et la session
+  de lecture de CyanBridge pour sortir dans les lunettes.
 - **Persona** : le prompt système d'Édit est chaleureux, motivant, avec humour absurde/noir
   dosé ; « mode sérieux » coupe l'humour.
 - **Cerveau PC** : préférences `edit_backend_*`, bouton « Tester le PC », bouton « Utiliser le

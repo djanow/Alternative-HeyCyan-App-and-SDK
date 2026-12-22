@@ -145,12 +145,13 @@ android {
     defaultConfig {
         // Optional coinstallable build: -PforkApplicationIdSuffix=.edit keeps the official
         // CyanBridge installed and gives the fork its own package id.
-        applicationId = "com.fersaiyan.cyanbridge" + (providers.gradleProperty("forkApplicationIdSuffix").orNull ?: "")
+        def forkSuffix = providers.gradleProperty("forkApplicationIdSuffix").orNull ?: ""
+        applicationId = "com.fersaiyan.cyanbridge" + forkSuffix
         // Meta DAT declares minSdk 29.
         minSdk = 29
         targetSdk = 36
-        versionCode = 43
-        versionName = "2.6.1"
+        versionCode = forkSuffix.isBlank() ? 43 : 4301
+        versionName = forkSuffix.isBlank() ? "2.6.1" : "2.6.1-edit.20261222"
         if (testAbi != null && !testAbi.trim().isEmpty()) {
             ndk.abiFilters.add(testAbi.trim())
         }
@@ -162,6 +163,10 @@ android {
                 mwdat_application_id: "1057183300587462",
                 mwdat_client_token: "AR|1057183300587462|77e92a3d9f02778279c80f220a2d81a2",
         ]
+        // The coinstallable fork is visibly "Édit" and exposes only its own launcher; the
+        // classic CyanBridge dashboard stays reachable from the Édit dashboard.
+        manifestPlaceholders["appLabel"] = forkSuffix.isBlank() ? "CyanBridge" : "Édit"
+        manifestPlaceholders["classicLauncherEnabled"] = forkSuffix.isBlank() ? "true" : "false"
         // True only for -PmetaDatZeroAppId: registration can then only use Developer Mode.
         buildConfigField "boolean", "META_DAT_DEVELOPER_CONFIGURATION", metaDatZeroAppId.toString()
         buildConfigField "String", "META_DAT_SDK_VERSION", "\"${metaDatVersion}\""
@@ -279,8 +284,8 @@ android {
             // R8 shrinking (unused library code such as most Material icons) and resource
             // shrinking. proguard-rules.pro keeps app and vendor-SDK code whole and turns off
             // renaming and optimization, so behaviour and stack traces stay as before.
-            minifyEnabled true
-            shrinkResources true
+            minifyEnabled = !project.hasProperty("releaseWithoutMinify")
+            shrinkResources = !project.hasProperty("releaseWithoutMinify")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
