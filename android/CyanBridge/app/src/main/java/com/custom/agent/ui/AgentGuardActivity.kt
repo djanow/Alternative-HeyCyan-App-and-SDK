@@ -87,6 +87,17 @@ class AgentActivity : Activity() {
     }
 
     private fun openCompose() {
+        // Diagnostic builds must never depend on Compose: the known "Édit" icon opens the
+        // native diagnostic screen directly. Normal builds open the real agent UI.
+        if (com.fersaiyan.cyanbridge.BuildConfig.DIAGNOSTIC_REMOTE) {
+            runCatching {
+                startActivity(Intent(this, AgentDiagnosticActivity::class.java))
+                finish()
+            }.onFailure { error ->
+                showCrashText("Erreur de lancement diagnostic", error.stackTraceToString())
+            }
+            return
+        }
         runCatching {
             startActivity(Intent(this, AgentComposeActivity::class.java))
             finish()
