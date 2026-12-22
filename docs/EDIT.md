@@ -41,9 +41,10 @@ bouton, batterie, OTA) reste intact ; Édit est la couche agent/voix/mémoire aj
   rapide aux réglages, **Mise en route** (micro, wake word, PC, lunettes, VLM) et carte
   « conseil d’Astérix » (avec un mode démo si aucun VLM n’est chargé). Le bouton **Tester la
   voix dans les lunettes** de l’onglet Lunettes permet de vérifier la sortie audio.
-- **Diagnostic de crash** : si Édit s’arrête au démarrage, le prochain lancement affiche la pile
-  (écran lisible, copiable) et propose de réessayer ou d’ouvrir CyanBridge classique. Les
-  rapports antérieurs à la dernière mise à jour APK sont ignorés.
+- **Diagnostic de crash** : le lanceur Édit est un garde natif minimal. Il ouvre l’écran Compose
+  normal ou, si le lancement précédent s’est arrêté, affiche la pile dans une vue Android
+  simple (sans Compose, Room ni AgentCore) avec Réessayer / CyanBridge classique. Les rapports
+  antérieurs à la dernière mise à jour APK sont ignorés.
 - **Mémoire hors ligne** : export Qdrant (`/memory/export`) vers un cache Room local, synchronisé
   à la connexion PC et consultable sans réseau par recherche textuelle de secours.
 - **Conversation** : le téléphone garde les 6 derniers échanges et les injecte dans le prompt

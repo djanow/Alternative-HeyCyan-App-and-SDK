@@ -74,13 +74,14 @@ import com.fersaiyan.cyanbridge.ui.theme.CyanBridgeTheme
 import com.google.gson.JsonObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-class AgentActivity : ComponentActivity() {
+class AgentComposeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val installedAt = runCatching { packageManager.getPackageInfo(packageName, 0).lastUpdateTime }.getOrDefault(0L)
@@ -194,8 +195,18 @@ private fun AgentScreen() {
     val gestureRunning by AgentGestureStatus.running.collectAsState()
     val gestureMessage by AgentGestureStatus.message.collectAsState()
     val vlmStatus by core.vlm.status.collectAsState()
-    val notes by core.repository.notes.collectAsState(initial = emptyList())
-    val ocrRows by core.repository.ocr.collectAsState(initial = emptyList())
+    val notes by core.repository.notes
+        .catch { error ->
+            AgentLogStore.error("Lecture des notes impossible", error)
+            emit(emptyList())
+        }
+        .collectAsState(initial = emptyList())
+    val ocrRows by core.repository.ocr
+        .catch { error ->
+            AgentLogStore.error("Lecture des OCR impossible", error)
+            emit(emptyList())
+        }
+        .collectAsState(initial = emptyList())
     val logs by AgentLogStore.entries.collectAsState()
 
     var selectedTab by remember { mutableStateOf(0) }
@@ -602,10 +613,19 @@ private fun AgentScreen() {
     LaunchedEffect(Unit) {
         var tick = 0
         while (true) {
-            deviceStatus = withContext(Dispatchers.IO) { core.tools.glassesStatus() }
+            deviceStatus = withContext(Dispatchers.IO) {
+                runCatching { core.tools.glassesStatus() }.getOrElse { error ->
+                    AgentLogStore.error("Statut lunettes illisible", error)
+                    JsonObject()
+                }
+            }
             if (tick % 5 == 0) {
                 backendOnline = if (core.editBackend.isEnabled()) {
-                    withContext(Dispatchers.IO) { core.editBackend.health().contains("\"status\":\"ok\"") }
+                    withContext(Dispatchers.IO) {
+                        runCatching { core.editBackend.health() }
+                            .getOrDefault("")
+                            .contains("\"status\":\"ok\"")
+                    }
                 } else {
                     false
                 }
@@ -621,10 +641,14 @@ private fun AgentScreen() {
         if (prefs.wakeWordEnabled.value && serviceRunning.not() &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         ) {
-            ContextCompat.startForegroundService(
-                context,
-                Intent(context, AgentWakeService::class.java).setAction(AgentWakeService.ACTION_START),
-            )
+            runCatching {
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, AgentWakeService::class.java).setAction(AgentWakeService.ACTION_START),
+                )
+            }.onFailure { error ->
+                AgentLogStore.error("Redémarrage du wake word impossible", error)
+            }
         }
     }
 
