@@ -107,7 +107,7 @@
         <activity
             android:name=".custom.agent.ui.AgentActivity"
             android:exported="true"
-            android:label="@string/custom_agent_app_name"
+            android:label="${agentLabel}"
             android:launchMode="singleTop" >
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -117,7 +117,7 @@
         <activity
             android:name=".custom.agent.ui.AgentComposeActivity"
             android:exported="false"
-            android:label="@string/custom_agent_app_name" />
+            android:label="${agentLabel}" />
         <!-- Meta AI registration callback (cyanbridge://): forwards to the Meta setup screen in MainActivity. -->
         <activity android:name=".ui.MetaPairingActivity" android:exported="true" android:launchMode="singleTask" android:label="@string/meta_pairing_title" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:noHistory="true">
             <intent-filter>

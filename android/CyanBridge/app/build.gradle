@@ -150,8 +150,8 @@ android {
         // Meta DAT declares minSdk 29.
         minSdk = 29
         targetSdk = 36
-        versionCode = forkSuffix.isBlank() ? 43 : 4307
-        versionName = forkSuffix.isBlank() ? "2.6.1" : "2.6.1-edit.20261222.7"
+        versionCode = forkSuffix.isBlank() ? 43 : 4308
+        versionName = forkSuffix.isBlank() ? "2.6.1" : "2.6.1-edit.20261222.8"
         if (testAbi != null && !testAbi.trim().isEmpty()) {
             ndk.abiFilters.add(testAbi.trim())
         }
@@ -165,7 +165,8 @@ android {
         ]
         // The coinstallable fork is visibly "Édit" and exposes only its own launcher; the
         // classic CyanBridge dashboard stays reachable from the Édit dashboard.
-        manifestPlaceholders["appLabel"] = forkSuffix.isBlank() ? "CyanBridge" : "Édit"
+        manifestPlaceholders["appLabel"] = forkSuffix.isBlank() ? "CyanBridge" : "Édit .8"
+        manifestPlaceholders["agentLabel"] = forkSuffix.isBlank() ? "Édit" : "Édit .8"
         manifestPlaceholders["classicLauncherEnabled"] = forkSuffix.isBlank() ? "true" : "false"
         // True only for -PmetaDatZeroAppId: registration can then only use Developer Mode.
         buildConfigField "boolean", "META_DAT_DEVELOPER_CONFIGURATION", metaDatZeroAppId.toString()

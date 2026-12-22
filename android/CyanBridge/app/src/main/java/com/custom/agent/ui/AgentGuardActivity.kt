@@ -1,9 +1,12 @@
 package com.custom.agent.ui
 
 import android.app.Activity
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
+import android.os.Build
 import android.os.Bundle
 import android.view.ViewGroup
 import android.widget.Button
@@ -28,9 +31,59 @@ class AgentActivity : Activity() {
         val crash = CrashRecorder.readSaved(applicationContext)?.takeIf { it.timeMs >= installedAt }
         if (crash != null) {
             showCrash(crash)
-        } else {
-            openCompose()
+            return
         }
+        val exit = recentExit(installedAt)
+        if (exit != null) {
+            showExitInfo(exit)
+            return
+        }
+        openCompose()
+    }
+
+    /**
+     * Java crashes are in CrashRecorder. Native crashes, ANRs and low-memory kills are only
+     * visible through ApplicationExitInfo (API 30+); this is what makes them diagnosable.
+     */
+    private fun recentExit(installedAt: Long): ApplicationExitInfo? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        val manager = getSystemService(ActivityManager::class.java) ?: return null
+        val relevant = setOf(
+            ApplicationExitInfo.REASON_CRASH,
+            ApplicationExitInfo.REASON_CRASH_NATIVE,
+            ApplicationExitInfo.REASON_ANR,
+            ApplicationExitInfo.REASON_LOW_MEMORY,
+            ApplicationExitInfo.REASON_INITIALIZATION_FAILURE,
+        )
+        return runCatching {
+            manager.getHistoricalProcessExitReasons(packageName, 0, 10)
+                .filter { it.timestamp >= installedAt && it.reason in relevant }
+                .maxByOrNull { it.timestamp }
+        }.getOrNull()
+    }
+
+    private fun showExitInfo(exit: ApplicationExitInfo) {
+        val trace = runCatching {
+            exit.traceInputStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        }.getOrDefault("")
+        val reason = when (exit.reason) {
+            ApplicationExitInfo.REASON_CRASH -> "crash Java"
+            ApplicationExitInfo.REASON_CRASH_NATIVE -> "crash natif"
+            ApplicationExitInfo.REASON_ANR -> "ANR"
+            ApplicationExitInfo.REASON_LOW_MEMORY -> "mémoire insuffisante"
+            ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "échec d'initialisation"
+            else -> "raison ${exit.reason}"
+        }
+        showCrashText(
+            "Édit — arrêt précédent ($reason)",
+            buildString {
+                appendLine("Date : ${Date(exit.timestamp)}")
+                appendLine("Description : ${exit.description.orEmpty()}")
+                appendLine("Statut : ${exit.status}")
+                appendLine()
+                appendLine(trace.take(25000))
+            },
+        )
     }
 
     private fun openCompose() {
