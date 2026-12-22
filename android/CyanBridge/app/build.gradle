@@ -150,8 +150,8 @@ android {
         // Meta DAT declares minSdk 29.
         minSdk = 29
         targetSdk = 36
-        versionCode = forkSuffix.isBlank() ? 43 : 4312
-        versionName = forkSuffix.isBlank() ? "2.6.1" : "2.6.1-edit.20261222.12"
+        versionCode = forkSuffix.isBlank() ? 43 : 4313
+        versionName = forkSuffix.isBlank() ? "2.6.1" : "2.6.1-edit.20261222.13"
         if (testAbi != null && !testAbi.trim().isEmpty()) {
             ndk.abiFilters.add(testAbi.trim())
         }
@@ -166,9 +166,9 @@ android {
         // The coinstallable fork is visibly "Édit" and exposes only its own launcher; the
         // classic CyanBridge dashboard stays reachable from the Édit dashboard.
         def diagnosticMinimalApplication = project.hasProperty("diagnosticMinimalApplication")
-        manifestPlaceholders["appLabel"] = forkSuffix.isBlank() ? "CyanBridge" : "Édit .12"
-        manifestPlaceholders["agentLabel"] = forkSuffix.isBlank() ? "Édit" : "Édit .12"
-        manifestPlaceholders["diagLabel"] = forkSuffix.isBlank() ? "Édit Diag" : "Édit Diag .12"
+        manifestPlaceholders["appLabel"] = forkSuffix.isBlank() ? "CyanBridge" : "Édit .13"
+        manifestPlaceholders["agentLabel"] = forkSuffix.isBlank() ? "Édit" : "Édit .13"
+        manifestPlaceholders["diagLabel"] = forkSuffix.isBlank() ? "Édit Diag" : "Édit Diag .13"
         manifestPlaceholders["applicationClass"] = diagnosticMinimalApplication ? "android.app.Application" : ".ui.MyApplication"
         manifestPlaceholders["agentLauncherEnabled"] = "true"
         manifestPlaceholders["classicLauncherEnabled"] = forkSuffix.isBlank() ? "true" : "false"
