@@ -150,8 +150,8 @@ android {
         // Meta DAT declares minSdk 29.
         minSdk = 29
         targetSdk = 36
-        versionCode = forkSuffix.isBlank() ? 43 : 4310
-        versionName = forkSuffix.isBlank() ? "2.6.1" : "2.6.1-edit.20261222.10"
+        versionCode = forkSuffix.isBlank() ? 43 : 4311
+        versionName = forkSuffix.isBlank() ? "2.6.1" : "2.6.1-edit.20261222.11"
         if (testAbi != null && !testAbi.trim().isEmpty()) {
             ndk.abiFilters.add(testAbi.trim())
         }
@@ -166,13 +166,14 @@ android {
         // The coinstallable fork is visibly "Édit" and exposes only its own launcher; the
         // classic CyanBridge dashboard stays reachable from the Édit dashboard.
         def diagnosticMinimalApplication = project.hasProperty("diagnosticMinimalApplication")
-        manifestPlaceholders["appLabel"] = forkSuffix.isBlank() ? "CyanBridge" : "Édit .10"
-        manifestPlaceholders["agentLabel"] = forkSuffix.isBlank() ? "Édit" : "Édit .10"
-        manifestPlaceholders["diagLabel"] = forkSuffix.isBlank() ? "Édit Diag" : "Édit Diag .10"
+        manifestPlaceholders["appLabel"] = forkSuffix.isBlank() ? "CyanBridge" : "Édit .11"
+        manifestPlaceholders["agentLabel"] = forkSuffix.isBlank() ? "Édit" : "Édit .11"
+        manifestPlaceholders["diagLabel"] = forkSuffix.isBlank() ? "Édit Diag" : "Édit Diag .11"
         manifestPlaceholders["applicationClass"] = diagnosticMinimalApplication ? "android.app.Application" : ".ui.MyApplication"
         manifestPlaceholders["agentLauncherEnabled"] = diagnosticMinimalApplication ? "false" : "true"
         manifestPlaceholders["classicLauncherEnabled"] = forkSuffix.isBlank() ? "true" : "false"
         // True only for -PmetaDatZeroAppId: registration can then only use Developer Mode.
+        buildConfigField "boolean", "DIAGNOSTIC_REMOTE", diagnosticMinimalApplication.toString()
         buildConfigField "boolean", "META_DAT_DEVELOPER_CONFIGURATION", metaDatZeroAppId.toString()
         buildConfigField "String", "META_DAT_SDK_VERSION", "\"${metaDatVersion}\""
         buildConfigField "boolean", "SHARED_GEMMA_PROTOTYPE", (providers.gradleProperty("sharedGemmaPrototype").orNull == "true").toString()

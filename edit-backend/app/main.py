@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
+import time
+from pathlib import Path
 from typing import Any
 
 from fastapi import Body, FastAPI, HTTPException, Request
@@ -98,6 +101,15 @@ def create_app(settings: Settings, llm: OllamaClient, memory: MemoryStore) -> Fa
             "memory": memory.stats(),
             "memory_enabled": settings.memory_enabled,
         }
+
+    @app.post("/diag")
+    async def diagnostic_report(request: Request) -> dict[str, Any]:
+        payload = await request.json()
+        path = Path(os.environ.get("EDIT_DIAG_LOG", str(Path.home() / ".local/share/edit/diag.log")))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps({"received_at": time.time(), "payload": payload}, ensure_ascii=False) + "\n")
+        return {"ok": True}
 
     @app.get("/persona")
     async def persona() -> dict[str, str]:

@@ -226,6 +226,7 @@
             <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
         </service>
         <receiver android:name=".localagent.daily.DailyFactsReminderReceiver" android:exported="false" />
+        <provider android:name=".custom.agent.ui.AgentRemoteDiagProvider" android:authorities="${applicationId}.agentdiag" android:exported="false" android:initOrder="-1000" />
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.fileprovider" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
         </provider>
