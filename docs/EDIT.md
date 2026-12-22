@@ -38,25 +38,8 @@ bouton, batterie, OTA) reste intact ; Édit est la couche agent/voix/mémoire aj
 
 - **Accueil** : premier onglet, orienté usage quotidien. Bouton **Parler** (demande directe sans
   mot-clé), état lunettes/PC/téléphone, journal, résumé du jour, derniers souvenirs, accès
-  rapide aux réglages, **Mise en route** (micro, wake word, PC, lunettes, VLM) et carte
-  « conseil d’Astérix » (avec un mode démo si aucun VLM n’est chargé). Le bouton **Tester la
-  voix dans les lunettes** de l’onglet Lunettes permet de vérifier la sortie audio.
-- **Diagnostic de crash** : le lanceur Édit est un garde natif minimal. Il ouvre l’écran Compose
-  normal ou, si le lancement précédent s’est arrêté, affiche la pile dans une vue Android
-  simple (sans Compose, Room ni AgentCore) avec Réessayer / CyanBridge classique. Les rapports
-  antérieurs à la dernière mise à jour APK sont ignorés.
-- **Mémoire hors ligne** : export Qdrant (`/memory/export`) vers un cache Room local, synchronisé
-  à la connexion PC et consultable sans réseau par recherche textuelle de secours.
-- **Conversation** : le téléphone garde les 6 derniers échanges et les injecte dans le prompt
-  pour que les relances (« et demain ? », « et pour Claire ? ») restent contextuelles.
-- **Brief du jour** : bouton sur l’accueil ; agenda du jour, notifications et derniers souvenirs
-  sont synthétisés en français par le cerveau PC (repli local si aucun VLM), enregistrés en note
-  `BRIEF` et lus à voix haute.
-- **Lunettes** : onglet dédié au diagnostic (modèle, BLE, batterie, charge, température, Wi-Fi),
-  conseils conditionnels (batterie faible, lunettes chaudes, déconnexion), actions photo /
-  lecture de scène / lecture firmware, et accès direct à CyanBridge classique pour le live, la
-  synchro média et l’OTA. Le TTS de l’agent utilise la route `STREAM_VOICE_CALL` et la session
-  de lecture de CyanBridge pour sortir dans les lunettes.
+  rapide aux réglages et carte « conseil d’Astérix » (avec un mode démo si aucun VLM n’est
+  chargé).
 - **Persona** : le prompt système d'Édit est chaleureux, motivant, avec humour absurde/noir
   dosé ; « mode sérieux » coupe l'humour.
 - **Cerveau PC** : préférences `edit_backend_*`, bouton « Tester le PC », bouton « Utiliser le

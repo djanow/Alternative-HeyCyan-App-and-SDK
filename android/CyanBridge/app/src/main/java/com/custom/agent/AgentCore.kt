@@ -3,7 +3,6 @@ package com.custom.agent
 import android.content.Context
 import com.custom.agent.backend.EditBackendClient
 import com.custom.agent.core.AgentCommandRunner
-import com.custom.agent.core.AgentDailyBrief
 import com.custom.agent.core.AgentPrefs
 import com.custom.agent.core.AgentToolRegistry
 import com.custom.agent.storage.AgentDatabase
@@ -31,8 +30,7 @@ class AgentCore private constructor(context: Context) {
     val autoOcr = AgentAutoOcr(appContext, prefs, repository, ocrEngine)
     val tools = AgentTools(appContext, prefs, repository, autoOcr, speaker)
     val registry = AgentToolRegistry(tools)
-    val runner = AgentCommandRunner(prefs, vlm, registry, editBackend, repository)
-    val dailyBrief = AgentDailyBrief(registry, vlm, repository, prefs)
+    val runner = AgentCommandRunner(prefs, vlm, registry, editBackend)
 
     companion object {
         @Volatile

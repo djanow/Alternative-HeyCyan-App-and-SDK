@@ -32,17 +32,8 @@ français ; le TTS est verrouillé sur le français.
 Le premier onglet **Accueil** résume l'usage quotidien : bouton **Parler** (une question sans
 mot-clé, via `AgentWakeService.ACTION_ASK`), état des lunettes, du PC et du téléphone,
 journal, résumé du jour, derniers souvenirs et carte « conseil d'Astérix » (mode démo si
-aucun VLM n'est chargé) et une carte **Mise en route** qui vérifie micro, wake word, PC,
-lunettes et VLM. Le lanceur `.custom.agent.ui.AgentActivity` est un garde natif ; l'écran
-Compose réel est `AgentComposeActivity`. En cas de crash au démarrage, le lancement suivant
-affiche la pile dans une vue Android simple (rapports antérieurs à la mise à jour ignorés). La mémoire PC est exportée vers un cache Room local pour une recherche
-hors ligne de secours. Les 6 derniers échanges sont conservés en mémoire du processus et injectés
-dans le prompt pour les relances. Le bouton **Brief du jour** agrège agenda, notifications et souvenirs récents
-dans une note `BRIEF` lue à voix haute. L'onglet **Lunettes** regroupe le diagnostic (BLE, batterie,
-température, firmware) et les actions photo/scène ; il renvoie vers CyanBridge classique pour
-le live, la synchro et l'OTA. Les onglets suivants restent **Wake**, **Contrôles**, **Modèles**,
-**Historique** et **Debug**. Dans la variante coinstallable, seul le lanceur **Édit** est
-exposé ; CyanBridge classique s'ouvre depuis l'accueil.
+aucun VLM n'est chargé). Les onglets suivants restent **Wake**, **Contrôles**, **Modèles**,
+**Historique** et **Debug**.
 
 ## Outils exposés au VLM
 

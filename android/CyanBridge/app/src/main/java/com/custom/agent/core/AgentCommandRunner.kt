@@ -1,7 +1,6 @@
 package com.custom.agent.core
 
 import com.custom.agent.backend.EditBackendClient
-import com.custom.agent.storage.AgentRepository
 import com.custom.agent.vision.AgentVlmManager
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -17,28 +16,13 @@ class AgentCommandRunner(
     private val vlm: AgentVlmManager,
     private val registry: AgentToolRegistry,
     private val backend: EditBackendClient,
-    private val repository: AgentRepository,
 ) {
-    private val history = ArrayDeque<Pair<String, String>>()
-
     suspend fun run(command: String): String {
         val clean = command.trim()
         if (clean.isEmpty()) return "Je n'ai rien entendu."
         AgentLogStore.add("USER", clean)
-        val answer = respond(clean)
-        history.addLast(clean.take(400) to answer.take(900))
-        while (history.size > MAX_HISTORY_TURNS) history.removeFirst()
-        return answer
-    }
-
-    private suspend fun respond(clean: String): String {
-        val remote = if (backend.isEnabled()) backend.search(clean, topK = 4) else emptyList()
-        val memories = remote.ifEmpty { repository.searchCachedMemories(clean, 4) }
-        if (remote.isNotEmpty()) {
-            AgentLogStore.info("Mémoire PC : ${remote.size} souvenir(s) pertinent(s)")
-        } else if (memories.isNotEmpty()) {
-            AgentLogStore.info("Mémoire locale (cache PC) : ${memories.size} souvenir(s)")
-        }
+        val memories = if (backend.isEnabled()) backend.search(clean, topK = 4) else emptyList()
+        if (memories.isNotEmpty()) AgentLogStore.info("Mémoire PC : ${memories.size} souvenir(s) pertinent(s)")
         if (vlm.available()) {
             runWithModel(clean, memories)?.let { return it }
         } else {
@@ -50,12 +34,6 @@ class AgentCommandRunner(
     private suspend fun runWithModel(command: String, memories: List<String>): String? {
         var context = buildString {
             append("Commande de l'utilisateur : \"$command\"")
-            if (history.isNotEmpty()) {
-                append("\n\nConversation récente (pour comprendre les relances) :")
-                history.toList().forEach { (user, assistant) ->
-                    append("\nUtilisateur : ${user.take(300)}\nÉdit : ${assistant.take(600)}")
-                }
-            }
             if (memories.isNotEmpty()) {
                 append("\n\nSouvenirs pertinents (utilise-les seulement s'ils aident) :")
                 memories.forEachIndexed { index, memory -> append("\n${index + 1}. ${memory.take(600)}") }
@@ -209,9 +187,5 @@ class AgentCommandRunner(
             if (freeRam != null) append(", RAM libre $freeRam Mo")
             append(".")
         }
-    }
-
-    private companion object {
-        const val MAX_HISTORY_TURNS = 6
     }
 }

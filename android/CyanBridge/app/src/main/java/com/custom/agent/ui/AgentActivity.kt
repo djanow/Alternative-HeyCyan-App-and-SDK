@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -51,7 +50,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -66,97 +64,25 @@ import com.custom.agent.storage.AgentModelStore
 import com.custom.agent.voice.AgentServiceStatus
 import com.custom.agent.voice.AgentWakeService
 import com.custom.agent.voice.AgentWakeWordEnroller
-import com.fersaiyan.cyanbridge.diagnostics.CrashRecorder
-import com.fersaiyan.cyanbridge.diagnostics.SavedCrash
-import com.fersaiyan.cyanbridge.glasses.GlassesDeviceInfoReader
 import com.custom.agent.vision.VlmState
 import com.fersaiyan.cyanbridge.ui.theme.CyanBridgeTheme
 import com.google.gson.JsonObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-class AgentComposeActivity : ComponentActivity() {
+class AgentActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val installedAt = runCatching { packageManager.getPackageInfo(packageName, 0).lastUpdateTime }.getOrDefault(0L)
-        val savedCrash = CrashRecorder.readSaved(applicationContext)?.takeIf { it.timeMs >= installedAt }
-        val coreResult = runCatching { AgentCore.get(applicationContext) }
         setContent {
             CyanBridgeTheme {
-                var dismissed by remember { mutableStateOf(false) }
-                when {
-                    savedCrash != null && !dismissed -> CrashReportScreen(
-                        saved = savedCrash,
-                        onRetry = {
-                            CrashRecorder.clearSaved(applicationContext)
-                            dismissed = true
-                        },
-                        onOpenClassic = {
-                            runCatching {
-                                startActivity(Intent(this, com.fersaiyan.cyanbridge.MainActivity::class.java))
-                            }
-                        },
-                    )
-                    coreResult.isFailure -> StartupErrorScreen(
-                        coreResult.exceptionOrNull(),
-                        onOpenClassic = {
-                            runCatching {
-                                startActivity(Intent(this, com.fersaiyan.cyanbridge.MainActivity::class.java))
-                            }
-                        },
-                    )
-                    else -> AgentScreen()
-                }
+                AgentScreen()
             }
         }
-    }
-}
-
-@Composable
-private fun CrashReportScreen(
-    saved: SavedCrash,
-    onRetry: () -> Unit,
-    onOpenClassic: () -> Unit,
-) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("Édit — démarrage interrompu", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text(
-            "Le dernier lancement s'est arrêté. Voici la pile pour diagnostic ; elle est aussi dans le rapport de support CyanBridge.",
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Spacer(Modifier.height(8.dp))
-        SelectionContainer {
-            Text(
-                saved.stack.take(20000),
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        Button(onClick = onRetry) { Text("Réessayer d'ouvrir Édit") }
-        OutlinedButton(onClick = onOpenClassic) { Text("Ouvrir CyanBridge classique") }
-    }
-}
-
-@Composable
-private fun StartupErrorScreen(error: Throwable?, onOpenClassic: () -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("Édit — erreur de démarrage", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        SelectionContainer {
-            Text(
-                error?.stackTraceToString() ?: "Erreur inconnue",
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        OutlinedButton(onClick = onOpenClassic) { Text("Ouvrir CyanBridge classique") }
     }
 }
 
@@ -195,18 +121,8 @@ private fun AgentScreen() {
     val gestureRunning by AgentGestureStatus.running.collectAsState()
     val gestureMessage by AgentGestureStatus.message.collectAsState()
     val vlmStatus by core.vlm.status.collectAsState()
-    val notes by core.repository.notes
-        .catch { error ->
-            AgentLogStore.error("Lecture des notes impossible", error)
-            emit(emptyList())
-        }
-        .collectAsState(initial = emptyList())
-    val ocrRows by core.repository.ocr
-        .catch { error ->
-            AgentLogStore.error("Lecture des OCR impossible", error)
-            emit(emptyList())
-        }
-        .collectAsState(initial = emptyList())
+    val notes by core.repository.notes.collectAsState(initial = emptyList())
+    val ocrRows by core.repository.ocr.collectAsState(initial = emptyList())
     val logs by AgentLogStore.entries.collectAsState()
 
     var selectedTab by remember { mutableStateOf(0) }
@@ -217,16 +133,6 @@ private fun AgentScreen() {
     var pendingEnroll by remember { mutableStateOf(false) }
     var pendingAsk by remember { mutableStateOf(false) }
     var backendOnline by remember { mutableStateOf<Boolean?>(null) }
-    var micGranted by remember {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        )
-    }
-    var glassesBusy by remember { mutableStateOf(false) }
-    var firmwareSummary by remember { mutableStateOf("") }
-    var briefBusy by remember { mutableStateOf(false) }
-    var memorySyncBusy by remember { mutableStateOf(false) }
-    var cachedMemories by remember { mutableStateOf(0) }
     var showWakeWordDialog by remember { mutableStateOf(false) }
     var enrollBusy by remember { mutableStateOf(false) }
     var enrollText by remember { mutableStateOf("") }
@@ -243,7 +149,6 @@ private fun AgentScreen() {
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         val microphone = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
-        micGranted = microphone
         if (microphone) {
             if (pendingAsk) {
                 pendingAsk = false
@@ -442,93 +347,6 @@ private fun AgentScreen() {
         )
     }
 
-    fun syncMemory() {
-        if (memorySyncBusy) return
-        scope.launch {
-            memorySyncBusy = true
-            val synced = runCatching { core.repository.syncMemoryCache() }.getOrDefault(0)
-            cachedMemories = withContext(Dispatchers.IO) { core.repository.memoryCacheCount() }
-            AgentLogStore.info("Mémoire PC synchronisée : $synced éléments (cache total $cachedMemories)")
-            memorySyncBusy = false
-        }
-    }
-
-    fun generateBrief() {
-        if (briefBusy) return
-        scope.launch {
-            briefBusy = true
-            val brief = runCatching { core.dailyBrief.generate() }
-                .getOrElse { error ->
-                    AgentLogStore.error("Brief du jour impossible", error)
-                    "Je n'ai pas réussi à préparer le brief."
-                }
-            AgentLogStore.add("BRIEF", brief)
-            if (core.prefs.autoSpeakEnabled.value) {
-                runCatching { core.speaker.speak(brief, core.prefs.ttsLanguage.value) }
-            }
-            briefBusy = false
-        }
-    }
-
-    fun testVoice() {
-        scope.launch {
-            val ok = runCatching {
-                core.speaker.speak("Bonjour, je suis Édit. Tu m'entends dans les lunettes ?", prefs.ttsLanguage.value)
-            }.getOrDefault(false)
-            AgentLogStore.info(if (ok) "Test voix envoyé" else "Test voix non confirmé")
-        }
-    }
-
-    fun refreshGlasses() {
-        scope.launch {
-            glassesBusy = true
-            deviceStatus = withContext(Dispatchers.IO) { core.tools.glassesStatus() }
-            glassesBusy = false
-        }
-    }
-
-    fun captureGlassesPhoto() {
-        scope.launch {
-            glassesBusy = true
-            val result = core.registry.execute("capture_photo", JsonObject())
-            AgentLogStore.add(if (result.ok) "LUNETTES" else "LUNETTES-ERR", result.describe())
-            deviceStatus = withContext(Dispatchers.IO) { core.tools.glassesStatus() }
-            glassesBusy = false
-        }
-    }
-
-    fun readGlassesScene() {
-        scope.launch {
-            glassesBusy = true
-            val answer = runCatching { core.runner.run("lis ce que je vois") }
-                .getOrElse { error ->
-                    AgentLogStore.error("Lecture de scène impossible", error)
-                    "Je n'ai pas réussi à lire la scène."
-                }
-            AgentLogStore.add("LUNETTES", answer)
-            if (core.prefs.autoSpeakEnabled.value) {
-                runCatching { core.speaker.speak(answer, core.prefs.ttsLanguage.value) }
-            }
-            glassesBusy = false
-        }
-    }
-
-    fun readGlassesFirmware() {
-        scope.launch {
-            glassesBusy = true
-            val info = withContext(Dispatchers.IO) {
-                runCatching { GlassesDeviceInfoReader.readGlassesDeviceInfo() }.getOrNull()
-            }
-            firmwareSummary = if (info == null) {
-                "Aucune réponse firmware (lunettes non connectées ou SDK muet)."
-            } else {
-                "BLE HW ${info.hardwareVersion.orEmpty()} • FW ${info.firmwareVersion.orEmpty()}\n" +
-                    "Wi-Fi HW ${info.wifiHardwareVersion.orEmpty()} • FW ${info.wifiFirmwareVersion.orEmpty()}"
-            }
-            glassesBusy = false
-        }
-    }
-
     fun startAsk() {
         val missing = permissions.filter {
             ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
@@ -613,19 +431,10 @@ private fun AgentScreen() {
     LaunchedEffect(Unit) {
         var tick = 0
         while (true) {
-            deviceStatus = withContext(Dispatchers.IO) {
-                runCatching { core.tools.glassesStatus() }.getOrElse { error ->
-                    AgentLogStore.error("Statut lunettes illisible", error)
-                    JsonObject()
-                }
-            }
+            deviceStatus = withContext(Dispatchers.IO) { core.tools.glassesStatus() }
             if (tick % 5 == 0) {
                 backendOnline = if (core.editBackend.isEnabled()) {
-                    withContext(Dispatchers.IO) {
-                        runCatching { core.editBackend.health() }
-                            .getOrDefault("")
-                            .contains("\"status\":\"ok\"")
-                    }
+                    withContext(Dispatchers.IO) { core.editBackend.health().contains("\"status\":\"ok\"") }
                 } else {
                     false
                 }
@@ -635,20 +444,13 @@ private fun AgentScreen() {
         }
     }
     LaunchedEffect(Unit) {
-        cachedMemories = withContext(Dispatchers.IO) { runCatching { core.repository.memoryCacheCount() }.getOrDefault(0) }
-    }
-    LaunchedEffect(Unit) {
         if (prefs.wakeWordEnabled.value && serviceRunning.not() &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         ) {
-            runCatching {
-                ContextCompat.startForegroundService(
-                    context,
-                    Intent(context, AgentWakeService::class.java).setAction(AgentWakeService.ACTION_START),
-                )
-            }.onFailure { error ->
-                AgentLogStore.error("Redémarrage du wake word impossible", error)
-            }
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, AgentWakeService::class.java).setAction(AgentWakeService.ACTION_START),
+            )
         }
     }
 
@@ -658,7 +460,7 @@ private fun AgentScreen() {
         Column(Modifier.fillMaxSize().padding(padding)) {
             AgentStatusCard(deviceStatus, vlmStatus.state, vlmStatus.modelName, serviceRunning, serviceMessage, gestureRunning, gestureMessage)
             ScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 16.dp) {
-                listOf("Accueil", "Lunettes", "Wake", "Contrôles", "Modèles", "Historique", "Debug").forEachIndexed { index, title ->
+                listOf("Accueil", "Wake", "Contrôles", "Modèles", "Historique", "Debug").forEachIndexed { index, title ->
                     Tab(selected = selectedTab == index, onClick = { selectedTab = index }, text = { Text(title) })
                 }
             }
@@ -670,33 +472,14 @@ private fun AgentScreen() {
                         serviceRunning = serviceRunning,
                         serviceMessage = serviceMessage,
                         wakePhrase = wakePhrase,
-                        onConfigureWake = { selectedTab = 2 },
+                        onConfigureWake = { selectedTab = 1 },
                         journalEnabled = journalEnabled,
                         onJournalChange = { enabled -> if (enabled) startJournal() else stopJournal() },
                         onTalk = { startAsk() },
                         onDictate = { startDictation() },
                         onSummarizeDay = { summarizeDay() },
-                        onOpenHistory = { selectedTab = 5 },
-                        onOpenSettings = { selectedTab = 3 },
-                        onOpenGlasses = { selectedTab = 1 },
-                        onOpenModels = { selectedTab = 4 },
-                        micGranted = micGranted,
-                        onTestBackend = {
-                            scope.launch {
-                                val result = core.editBackend.health()
-                                AgentLogStore.add("PC", result.take(1200))
-                            }
-                        },
-                        briefBusy = briefBusy,
-                        onBrief = { generateBrief() },
-                        memorySyncBusy = memorySyncBusy,
-                        cachedMemories = cachedMemories,
-                        onSyncMemory = { syncMemory() },
-                        onOpenClassic = {
-                            runCatching {
-                                context.startActivity(Intent(context, com.fersaiyan.cyanbridge.MainActivity::class.java))
-                            }
-                        },
+                        onOpenHistory = { selectedTab = 4 },
+                        onOpenSettings = { selectedTab = 2 },
                         notes = notes,
                         glassesStatus = deviceStatus,
                         backendOnline = backendOnline,
@@ -705,22 +488,7 @@ private fun AgentScreen() {
                         useRemote = useRemote,
                         localPath = localPath,
                     )
-                    1 -> LunettesTab(
-                        status = deviceStatus,
-                        busy = glassesBusy,
-                        firmwareSummary = firmwareSummary,
-                        onRefresh = { refreshGlasses() },
-                        onCapture = { captureGlassesPhoto() },
-                        onReadScene = { readGlassesScene() },
-                        onReadFirmware = { readGlassesFirmware() },
-                        onTestVoice = { testVoice() },
-                        onOpenClassic = {
-                            runCatching {
-                                context.startActivity(Intent(context, com.fersaiyan.cyanbridge.MainActivity::class.java))
-                            }
-                        },
-                    )
-                    2 -> WakeWordTab(
+                    1 -> WakeWordTab(
                         wakeEnabled = wakeEnabled,
                         onWakeChange = { enabled ->
                             if (enabled) {
@@ -748,7 +516,7 @@ private fun AgentScreen() {
                         },
                         onRecordWakeWord = { openWakeWordEnrollment() },
                     )
-                    3 -> ControlsTab(
+                    2 -> ControlsTab(
                         autoOcrEnabled = autoOcrEnabled,
                         onAutoOcrChange = prefs::setAutoOcrEnabled,
                         transcriptionEnabled = transcriptionEnabled,
@@ -826,7 +594,7 @@ private fun AgentScreen() {
                             AgentLogStore.info("Cerveau PC activé comme VLM distant")
                         },
                     )
-                    4 -> ModelsTab(
+                    3 -> ModelsTab(
                         localPath = localPath,
                         importing = importing,
                         vlmState = vlmStatus.state,
@@ -845,7 +613,7 @@ private fun AgentScreen() {
                         onLoadModel = { scope.launch { core.vlm.loadLocal() } },
                         onUnloadModel = { scope.launch { core.vlm.unloadLocal() } },
                     )
-                    5 -> HistoryTab(notes = notes, ocrRows = ocrRows)
+                    4 -> HistoryTab(notes = notes, ocrRows = ocrRows)
                     else -> DebugTab(
                         logs = logs,
                         onRunCommand = { command, onDone ->
@@ -1001,111 +769,6 @@ private fun modelLabel(state: VlmState, modelName: String?): String = when (stat
 }
 
 @Composable
-private fun LunettesTab(
-    status: JsonObject,
-    busy: Boolean,
-    firmwareSummary: String,
-    onRefresh: () -> Unit,
-    onCapture: () -> Unit,
-    onReadScene: () -> Unit,
-    onReadFirmware: () -> Unit,
-    onTestVoice: () -> Unit,
-    onOpenClassic: () -> Unit,
-) {
-    val connected = status.get("ble_connected")?.asBoolean == true
-    val model = status.get("selected_glasses")?.takeIf { it.isJsonPrimitive }?.asString ?: "?"
-    val battery = status.get("glasses_battery_percent")?.takeIf { !it.isJsonNull }?.asInt
-    val charging = status.get("glasses_charging")?.takeIf { !it.isJsonNull }?.asBoolean
-    val temperature = status.get("glasses_temperature_c")?.takeIf { !it.isJsonNull }?.asInt
-    val wifiEnabled = status.get("wifi_enabled")?.takeIf { !it.isJsonNull }?.asBoolean
-    val wifiPreferred = status.get("glasses_wifi_direct_preferred")?.takeIf { !it.isJsonNull }?.asBoolean
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Lunettes", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                        Text(model, style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Text(
-                        if (connected) "Connectées" else "Hors ligne",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = if (connected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                Text("Batterie : ${battery?.let { "$it %" } ?: "inconnue"}${if (charging == true) " • en charge" else ""}", style = MaterialTheme.typography.bodyMedium)
-                if (temperature != null) {
-                    Text("Température : $temperature °C", style = MaterialTheme.typography.bodyMedium)
-                }
-                Text(
-                    "Wi-Fi téléphone : ${if (wifiEnabled == true) "activé" else "désactivé"}" +
-                        " • Wi-Fi direct préféré : ${if (wifiPreferred == true) "oui" else "non"}",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        }
-        if (!connected) {
-            TipCard("Connexion", "Les lunettes ne répondent pas en BLE. Ouvre CyanBridge classique pour les appairer ou les reconnecter.")
-        }
-        if (battery != null && battery <= 15 && charging != true) {
-            TipCard("Batterie faible", "Sous 15 %, les lunettes ne démarrent pas le Wi-Fi pour la synchro. Pose-les sur le chargeur.")
-        }
-        if (temperature != null && temperature >= 70) {
-            TipCard("Lunettes chaudes", "La puce Wi-Fi throttle à partir de 70 °C et coupe la synchro à 107 °C. Laisse-les refroidir.")
-        }
-        SectionTitle("Actions")
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onRefresh, enabled = !busy, modifier = Modifier.weight(1f)) { Text("Rafraîchir") }
-            OutlinedButton(onClick = onCapture, enabled = !busy && connected, modifier = Modifier.weight(1f)) { Text("Photo") }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onReadScene, enabled = !busy && connected, modifier = Modifier.weight(1f)) { Text("Lire la scène") }
-            OutlinedButton(onClick = onReadFirmware, enabled = !busy && connected, modifier = Modifier.weight(1f)) { Text("Firmware") }
-        }
-        if (busy) {
-            Text("Action en cours…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-        }
-        if (firmwareSummary.isNotBlank()) {
-            Text(firmwareSummary, style = MaterialTheme.typography.bodySmall)
-        }
-        OutlinedButton(onClick = onTestVoice, enabled = !busy) { Text("Tester la voix dans les lunettes") }
-        SectionTitle("Live, synchro, OTA")
-        Text(
-            "L’aperçu live, la synchronisation des médias et les mises à jour OTA restent dans CyanBridge classique. L’onglet Lunettes d’Édit sert au diagnostic rapide et aux actions photo/scène.",
-            style = MaterialTheme.typography.bodySmall,
-        )
-        OutlinedButton(onClick = onOpenClassic) { Text("Ouvrir CyanBridge classique") }
-        Spacer(Modifier.height(16.dp))
-    }
-}
-
-@Composable
-private fun SetupRow(title: String, ok: Boolean, detail: String, action: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium)
-            Text(detail, style = MaterialTheme.typography.labelSmall, color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
-        }
-        if (!ok) {
-            TextButton(onClick = action) { Text("Configurer") }
-        } else {
-            Text("OK", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-        }
-    }
-}
-
-@Composable
-private fun TipCard(title: String, text: String) {
-    Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        Column(Modifier.padding(12.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Text(text, style = MaterialTheme.typography.bodySmall)
-        }
-    }
-}
-
-@Composable
 private fun DashboardTab(
     wakeEnabled: Boolean,
     onWakeChange: (Boolean) -> Unit,
@@ -1120,16 +783,6 @@ private fun DashboardTab(
     onSummarizeDay: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenGlasses: () -> Unit,
-    onOpenModels: () -> Unit,
-    micGranted: Boolean,
-    onTestBackend: () -> Unit,
-    briefBusy: Boolean,
-    onBrief: () -> Unit,
-    memorySyncBusy: Boolean,
-    cachedMemories: Int,
-    onSyncMemory: () -> Unit,
-    onOpenClassic: () -> Unit,
     notes: List<com.custom.agent.storage.AgentNoteEntity>,
     glassesStatus: JsonObject,
     backendOnline: Boolean?,
@@ -1155,11 +808,6 @@ private fun DashboardTab(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Édit", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Text(
-                            "Build ${com.fersaiyan.cyanbridge.BuildConfig.VERSION_NAME}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                         Text(
                             if (serviceRunning) "À l’écoute — « $wakePhrase »" else "Prête quand tu veux",
                             style = MaterialTheme.typography.bodyMedium,
@@ -1211,59 +859,16 @@ private fun DashboardTab(
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MiniStatusCard("Téléphone", "${phoneBattery?.let { "$it %" } ?: "—"}", "RAM libre ${freeRam?.let { "$it Mo" } ?: "?"}", Modifier.weight(1f))
-            MiniStatusCard(
-                "Mémoire",
-                "${notes.size} souvenir${if (notes.size > 1) "s" else ""}",
-                "cache PC $cachedMemories élément${if (cachedMemories > 1) "s" else ""}",
-                Modifier.weight(1f),
-            )
-        }
-        val allReady = micGranted && wakeEnabled && serviceRunning && backendOnline == true &&
-            glassesConnected && (useRemote || vlmState == VlmState.READY)
-        if (!allReady) {
-            Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                Column(Modifier.padding(12.dp)) {
-                    Text("Mise en route", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    SetupRow("Micro", micGranted, if (micGranted) "autorisé" else "à autoriser") {
-                        if (!micGranted) onWakeChange(true)
-                    }
-                    SetupRow("Wake word", wakeEnabled && serviceRunning, if (wakeEnabled && serviceRunning) "écoute active" else "à activer") {
-                        onConfigureWake()
-                    }
-                    SetupRow("Cerveau PC", backendOnline == true, when (backendOnline) { true -> "en ligne"; false -> "hors ligne"; null -> "vérification" }) {
-                        onTestBackend()
-                    }
-                    SetupRow("Lunettes", glassesConnected, if (glassesConnected) "connectées" else "hors ligne") {
-                        onOpenGlasses()
-                    }
-                    SetupRow("VLM", useRemote || vlmState == VlmState.READY, if (useRemote) "cerveau PC" else if (vlmState == VlmState.READY) "local chargé" else "mode démo") {
-                        onOpenModels()
-                    }
-                }
-            }
+            MiniStatusCard("Mémoire", "${notes.size} souvenir${if (notes.size > 1) "s" else ""}", "notes, OCR, journal", Modifier.weight(1f))
         }
         SectionTitle("Actions rapides")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onDictate, modifier = Modifier.weight(1f)) { Text("Dicter une note") }
-            Button(onClick = onBrief, enabled = !briefBusy, modifier = Modifier.weight(1f)) {
-                Text(if (briefBusy) "Brief…" else "Brief du jour")
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onSummarizeDay, modifier = Modifier.weight(1f)) { Text("Résumer la journée") }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onOpenHistory, modifier = Modifier.weight(1f)) { Text("Historique") }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onOpenSettings, modifier = Modifier.weight(1f)) { Text("Réglages") }
-            OutlinedButton(onClick = onOpenGlasses, modifier = Modifier.weight(1f)) { Text("Gérer les lunettes") }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onOpenClassic, modifier = Modifier.weight(1f)) { Text("Ouvrir CyanBridge classique") }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onSyncMemory, enabled = !memorySyncBusy, modifier = Modifier.weight(1f)) {
-                Text(if (memorySyncBusy) "Synchronisation…" else "Synchroniser la mémoire PC")
-            }
         }
         SwitchRow(
             "Journal de journée",
