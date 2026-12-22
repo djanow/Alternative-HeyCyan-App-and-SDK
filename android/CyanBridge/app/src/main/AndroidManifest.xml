@@ -118,6 +118,15 @@
             android:name=".custom.agent.ui.AgentComposeActivity"
             android:exported="false"
             android:label="${agentLabel}" />
+        <activity
+            android:name=".custom.agent.ui.AgentDiagnosticActivity"
+            android:exported="true"
+            android:label="${diagLabel}">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <!-- Meta AI registration callback (cyanbridge://): forwards to the Meta setup screen in MainActivity. -->
         <activity android:name=".ui.MetaPairingActivity" android:exported="true" android:launchMode="singleTask" android:label="@string/meta_pairing_title" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:noHistory="true">
             <intent-filter>
