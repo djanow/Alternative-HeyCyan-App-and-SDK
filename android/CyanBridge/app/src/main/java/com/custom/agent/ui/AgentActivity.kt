@@ -134,6 +134,11 @@ private fun AgentScreen() {
     var pendingEnroll by remember { mutableStateOf(false) }
     var pendingAsk by remember { mutableStateOf(false) }
     var backendOnline by remember { mutableStateOf<Boolean?>(null) }
+    var micGranted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        )
+    }
     var glassesBusy by remember { mutableStateOf(false) }
     var firmwareSummary by remember { mutableStateOf("") }
     var showWakeWordDialog by remember { mutableStateOf(false) }
@@ -152,6 +157,7 @@ private fun AgentScreen() {
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         val microphone = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
+        micGranted = microphone
         if (microphone) {
             if (pendingAsk) {
                 pendingAsk = false
@@ -350,6 +356,15 @@ private fun AgentScreen() {
         )
     }
 
+    fun testVoice() {
+        scope.launch {
+            val ok = runCatching {
+                core.speaker.speak("Bonjour, je suis Édit. Tu m'entends dans les lunettes ?", prefs.ttsLanguage.value)
+            }.getOrDefault(false)
+            AgentLogStore.info(if (ok) "Test voix envoyé" else "Test voix non confirmé")
+        }
+    }
+
     fun refreshGlasses() {
         scope.launch {
             glassesBusy = true
@@ -534,6 +549,14 @@ private fun AgentScreen() {
                         onOpenHistory = { selectedTab = 5 },
                         onOpenSettings = { selectedTab = 3 },
                         onOpenGlasses = { selectedTab = 1 },
+                        onOpenModels = { selectedTab = 4 },
+                        micGranted = micGranted,
+                        onTestBackend = {
+                            scope.launch {
+                                val result = core.editBackend.health()
+                                AgentLogStore.add("PC", result.take(1200))
+                            }
+                        },
                         onOpenClassic = {
                             runCatching {
                                 context.startActivity(Intent(context, com.fersaiyan.cyanbridge.MainActivity::class.java))
@@ -555,6 +578,7 @@ private fun AgentScreen() {
                         onCapture = { captureGlassesPhoto() },
                         onReadScene = { readGlassesScene() },
                         onReadFirmware = { readGlassesFirmware() },
+                        onTestVoice = { testVoice() },
                         onOpenClassic = {
                             runCatching {
                                 context.startActivity(Intent(context, com.fersaiyan.cyanbridge.MainActivity::class.java))
@@ -850,6 +874,7 @@ private fun LunettesTab(
     onCapture: () -> Unit,
     onReadScene: () -> Unit,
     onReadFirmware: () -> Unit,
+    onTestVoice: () -> Unit,
     onOpenClassic: () -> Unit,
 ) {
     val connected = status.get("ble_connected")?.asBoolean == true
@@ -909,6 +934,7 @@ private fun LunettesTab(
         if (firmwareSummary.isNotBlank()) {
             Text(firmwareSummary, style = MaterialTheme.typography.bodySmall)
         }
+        OutlinedButton(onClick = onTestVoice, enabled = !busy) { Text("Tester la voix dans les lunettes") }
         SectionTitle("Live, synchro, OTA")
         Text(
             "L’aperçu live, la synchronisation des médias et les mises à jour OTA restent dans CyanBridge classique. L’onglet Lunettes d’Édit sert au diagnostic rapide et aux actions photo/scène.",
@@ -916,6 +942,21 @@ private fun LunettesTab(
         )
         OutlinedButton(onClick = onOpenClassic) { Text("Ouvrir CyanBridge classique") }
         Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun SetupRow(title: String, ok: Boolean, detail: String, action: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            Text(detail, style = MaterialTheme.typography.labelSmall, color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+        }
+        if (!ok) {
+            TextButton(onClick = action) { Text("Configurer") }
+        } else {
+            Text("OK", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+        }
     }
 }
 
@@ -945,6 +986,9 @@ private fun DashboardTab(
     onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenGlasses: () -> Unit,
+    onOpenModels: () -> Unit,
+    micGranted: Boolean,
+    onTestBackend: () -> Unit,
     onOpenClassic: () -> Unit,
     notes: List<com.custom.agent.storage.AgentNoteEntity>,
     glassesStatus: JsonObject,
@@ -1028,6 +1072,30 @@ private fun DashboardTab(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MiniStatusCard("Téléphone", "${phoneBattery?.let { "$it %" } ?: "—"}", "RAM libre ${freeRam?.let { "$it Mo" } ?: "?"}", Modifier.weight(1f))
             MiniStatusCard("Mémoire", "${notes.size} souvenir${if (notes.size > 1) "s" else ""}", "notes, OCR, journal", Modifier.weight(1f))
+        }
+        val allReady = micGranted && wakeEnabled && serviceRunning && backendOnline == true &&
+            glassesConnected && (useRemote || vlmState == VlmState.READY)
+        if (!allReady) {
+            Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("Mise en route", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    SetupRow("Micro", micGranted, if (micGranted) "autorisé" else "à autoriser") {
+                        if (!micGranted) onWakeChange(true)
+                    }
+                    SetupRow("Wake word", wakeEnabled && serviceRunning, if (wakeEnabled && serviceRunning) "écoute active" else "à activer") {
+                        onConfigureWake()
+                    }
+                    SetupRow("Cerveau PC", backendOnline == true, when (backendOnline) { true -> "en ligne"; false -> "hors ligne"; null -> "vérification" }) {
+                        onTestBackend()
+                    }
+                    SetupRow("Lunettes", glassesConnected, if (glassesConnected) "connectées" else "hors ligne") {
+                        onOpenGlasses()
+                    }
+                    SetupRow("VLM", useRemote || vlmState == VlmState.READY, if (useRemote) "cerveau PC" else if (vlmState == VlmState.READY) "local chargé" else "mode démo") {
+                        onOpenModels()
+                    }
+                }
+            }
         }
         SectionTitle("Actions rapides")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

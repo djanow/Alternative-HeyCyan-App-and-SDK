@@ -38,8 +38,9 @@ bouton, batterie, OTA) reste intact ; Édit est la couche agent/voix/mémoire aj
 
 - **Accueil** : premier onglet, orienté usage quotidien. Bouton **Parler** (demande directe sans
   mot-clé), état lunettes/PC/téléphone, journal, résumé du jour, derniers souvenirs, accès
-  rapide aux réglages et carte « conseil d’Astérix » (avec un mode démo si aucun VLM n’est
-  chargé).
+  rapide aux réglages, **Mise en route** (micro, wake word, PC, lunettes, VLM) et carte
+  « conseil d’Astérix » (avec un mode démo si aucun VLM n’est chargé). Le bouton **Tester la
+  voix dans les lunettes** de l’onglet Lunettes permet de vérifier la sortie audio.
 - **Lunettes** : onglet dédié au diagnostic (modèle, BLE, batterie, charge, température, Wi-Fi),
   conseils conditionnels (batterie faible, lunettes chaudes, déconnexion), actions photo /
   lecture de scène / lecture firmware, et accès direct à CyanBridge classique pour le live, la

@@ -21,7 +21,7 @@ class AgentPrefs(context: Context) {
     val sceneMemoryEnabled = MutableStateFlow(prefs.getBoolean(KEY_SCENE_MEMORY, false))
     val autoSpeakEnabled = MutableStateFlow(prefs.getBoolean(KEY_AUTO_SPEAK, true))
 
-    val wakePhrase = MutableStateFlow(prefs.getString(KEY_WAKE_PHRASE, "hey cyan") ?: "hey cyan")
+    val wakePhrase = MutableStateFlow(prefs.getString(KEY_WAKE_PHRASE, "hey édit") ?: "hey édit")
     val ttsLanguage = MutableStateFlow(prefs.getString(KEY_TTS_LANGUAGE, "fr") ?: "fr")
 
     val useRemoteVlm = MutableStateFlow(prefs.getBoolean(KEY_USE_REMOTE_VLM, false))
@@ -53,7 +53,7 @@ class AgentPrefs(context: Context) {
     fun setRemoteBaseUrl(value: String) = putString(KEY_REMOTE_BASE_URL, value.trim(), remoteBaseUrl)
     fun setRemoteApiKey(value: String) = putString(KEY_REMOTE_API_KEY, value.trim(), remoteApiKey)
     fun setRemoteModel(value: String) = putString(KEY_REMOTE_MODEL, value.trim(), remoteModel)
-    fun setWakePhrase(value: String) = putString(KEY_WAKE_PHRASE, value.trim().ifBlank { "hey cyan" }, wakePhrase)
+    fun setWakePhrase(value: String) = putString(KEY_WAKE_PHRASE, value.trim().ifBlank { "hey édit" }, wakePhrase)
     fun setTtsLanguage(value: String) = putString(KEY_TTS_LANGUAGE, value.trim().ifBlank { "fr" }, ttsLanguage)
     fun setEditBackendEnabled(value: Boolean) = putBoolean(KEY_EDIT_BACKEND_ENABLED, value, editBackendEnabled)
     fun setEditBackendUrl(value: String) = putString(KEY_EDIT_BACKEND_URL, value.trim(), editBackendUrl)

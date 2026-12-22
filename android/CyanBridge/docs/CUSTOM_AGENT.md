@@ -32,7 +32,8 @@ français ; le TTS est verrouillé sur le français.
 Le premier onglet **Accueil** résume l'usage quotidien : bouton **Parler** (une question sans
 mot-clé, via `AgentWakeService.ACTION_ASK`), état des lunettes, du PC et du téléphone,
 journal, résumé du jour, derniers souvenirs et carte « conseil d'Astérix » (mode démo si
-aucun VLM n'est chargé). L'onglet **Lunettes** regroupe le diagnostic (BLE, batterie,
+aucun VLM n'est chargé) et une carte **Mise en route** qui vérifie micro, wake word, PC,
+lunettes et VLM. L'onglet **Lunettes** regroupe le diagnostic (BLE, batterie,
 température, firmware) et les actions photo/scène ; il renvoie vers CyanBridge classique pour
 le live, la synchro et l'OTA. Les onglets suivants restent **Wake**, **Contrôles**, **Modèles**,
 **Historique** et **Debug**. Dans la variante coinstallable, seul le lanceur **Édit** est
