@@ -435,6 +435,29 @@ private fun AgentScreen() {
                         onAutoSpeakChange = prefs::setAutoSpeakEnabled,
                         journalEnabled = journalEnabled,
                         onJournalChange = { enabled -> if (enabled) startJournal() else stopJournal() },
+                        onSummarizeDay = {
+                            scope.launch {
+                                val now = System.currentTimeMillis()
+                                val today = java.time.LocalDate.now()
+                                val start = today.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                                val text = runCatching { core.repository.journalText(start, now) }.getOrDefault("")
+                                if (text.isBlank()) {
+                                    AgentLogStore.warn("Aucune note JOURNAL aujourd'hui")
+                                    return@launch
+                                }
+                                AgentLogStore.info("Résumé de ${text.length} caractères de journal…")
+                                val summary = core.editBackend.summarizeJournal(text, today.toString())
+                                if (summary == null) {
+                                    AgentLogStore.warn("Résumé impossible : backend PC indisponible")
+                                    return@launch
+                                }
+                                core.repository.saveJournalSummary(summary, today.toString())
+                                AgentLogStore.add("JOURNAL", summary)
+                                if (core.prefs.autoSpeakEnabled.value) {
+                                    runCatching { core.speaker.speak(summary, core.prefs.ttsLanguage.value) }
+                                }
+                            }
+                        },
                         gestureEnabled = gestureEnabled,
                         onGestureChange = { enabled -> if (enabled) startGestures() else stopGestures() },
                         faceMemoryEnabled = faceMemoryEnabled,
@@ -735,6 +758,7 @@ private fun ControlsTab(
     onAutoSpeakChange: (Boolean) -> Unit,
     journalEnabled: Boolean,
     onJournalChange: (Boolean) -> Unit,
+    onSummarizeDay: () -> Unit,
     gestureEnabled: Boolean,
     onGestureChange: (Boolean) -> Unit,
     faceMemoryEnabled: Boolean,
@@ -767,6 +791,11 @@ private fun ControlsTab(
             "Transcrit chaque phrase en notes « JOURNAL » locales et synchronisées au PC ; aucune lecture TTS pendant le journal. Dis « arrête le journal » ou coupe l’interrupteur.",
             journalEnabled,
             onJournalChange,
+        )
+        OutlinedButton(onClick = onSummarizeDay) { Text("Résumer la journée") }
+        Text(
+            "Envoie les notes JOURNAL du jour au PC, enregistre le résumé et le lit. Le backend doit être joignable.",
+            style = MaterialTheme.typography.bodySmall,
         )
         SwitchRow(
             "Gestes des mains (caméra lunettes)",

@@ -43,6 +43,29 @@ class EditBackendClient(context: Context, private val prefs: AgentPrefs) {
         }
     }
 
+    suspend fun summarizeJournal(text: String, dateLabel: String): String? {
+        if (!isEnabled() || text.isBlank()) return null
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val body = JsonObject().apply {
+                    addProperty("text", text.take(80000))
+                    addProperty("date", dateLabel)
+                }
+                val connection = open("POST", "/journal/summarize", timeoutMs = 120_000)
+                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                val response = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                connection.disconnect()
+                if (code !in 200..299) error("HTTP $code : ${response.take(200)}")
+                JsonParser.parseString(response).asJsonObject.get("summary")?.asString?.trim()
+            }.getOrElse { error ->
+                logFailure("Résumé de journal PC impossible", error)
+                null
+            }
+        }
+    }
+
     suspend fun search(query: String, topK: Int = 4, kind: String? = null): List<String> {
         if (!isEnabled() || query.isBlank()) return emptyList()
         return withContext(Dispatchers.IO) {

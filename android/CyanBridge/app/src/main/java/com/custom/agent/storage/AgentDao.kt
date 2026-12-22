@@ -22,6 +22,9 @@ interface AgentDao {
     @Query("UPDATE agent_ocr SET noteId = :noteId WHERE id = :ocrId")
     suspend fun linkOcrToNote(ocrId: Long, noteId: Long)
 
+    @Query("SELECT * FROM agent_notes WHERE type = 'JOURNAL' AND createdAt >= :since AND createdAt < :until ORDER BY createdAt ASC")
+    suspend fun journalBetween(since: Long, until: Long): List<AgentNoteEntity>
+
     @Query("DELETE FROM agent_notes")
     suspend fun clearNotes()
 

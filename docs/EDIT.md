@@ -48,7 +48,8 @@ bouton, batterie, OTA) reste intact ; Édit est la couche agent/voix/mémoire aj
   en note `JOURNAL`, poussée vers la mémoire PC, sans TTS pendant le journal. Le
   reconnaisseur de mot-clé continue de tourner en parallèle : une phrase contenant le wake
   word est routée vers l'assistant (réponse TTS), le reste va au journal. Arrêt par
-  « arrête le journal » ou par l'interrupteur.
+  « arrête le journal » ou par l'interrupteur. Le bouton **Résumer la journée** envoie les
+  notes `JOURNAL` du jour au PC, enregistre le résumé en note `JOURNAL_SUMMARY` et le lit.
 - **Dictée à la demande** : « Dicter une note maintenant » capture la phrase suivante sans
   mot-clé et l'enregistre comme note nommée.
 - **Agenda** : outils `list_calendar_events` et `create_calendar_event` (calendrier Android,

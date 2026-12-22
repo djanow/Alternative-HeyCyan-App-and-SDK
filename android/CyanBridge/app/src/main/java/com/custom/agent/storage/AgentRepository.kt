@@ -112,6 +112,30 @@ class AgentRepository(
         return id
     }
 
+    suspend fun journalText(since: Long, until: Long): String =
+        dao.journalBetween(since, until).joinToString("\n") { it.content.trim() }.trim()
+
+    suspend fun saveJournalSummary(summary: String, date: String): Long {
+        val id = dao.insertNote(
+            AgentNoteEntity(
+                title = "Résumé du $date",
+                content = summary.trim(),
+                summary = summary.trim().take(180),
+                type = "JOURNAL_SUMMARY",
+                tags = "journal,resume,auto",
+                source = "pc",
+            )
+        )
+        backend?.enqueueUpsert(
+            text = summary.trim(),
+            kind = "journal_summary",
+            source = "pc",
+            clientId = "phone-journal-summary-$id",
+            metadata = mapOf("date" to date),
+        )
+        return id
+    }
+
     suspend fun saveOcr(imagePath: String, text: String, noteId: Long? = null): Long {
         val id = dao.insertOcr(AgentOcrEntity(imagePath = imagePath, text = text, noteId = noteId))
         if (text.isNotBlank()) {
