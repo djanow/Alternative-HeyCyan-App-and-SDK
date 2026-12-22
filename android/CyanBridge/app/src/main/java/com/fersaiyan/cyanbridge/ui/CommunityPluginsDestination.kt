@@ -57,6 +57,18 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.lang.ref.WeakReference
 
+/** Translate the badge labels that the relay catalog shares with the native plugin cards. */
+private fun localizedPluginBadge(context: Context, badge: String): String = when (badge.trim().lowercase()) {
+    "accessibility" -> context.getString(R.string.plugin_badge_accessibility)
+    "productivity" -> context.getString(R.string.plugin_badge_productivity)
+    "language" -> context.getString(R.string.plugin_badge_language)
+    "planner" -> context.getString(R.string.plugin_badge_planner)
+    "media" -> context.getString(R.string.plugin_badge_media)
+    "experimental" -> context.getString(R.string.plugin_badge_experimental)
+    "tasker" -> context.getString(R.string.plugin_badge_tasker)
+    else -> badge
+}
+
 private val TASKER_FILE_SUFFIXES = listOf(".prj.xml", ".prf.xml", ".tsk.xml", ".scn.xml")
 
 internal fun taskerDownloadFileName(sourceFileName: String, uniqueId: Long): String {
@@ -129,26 +141,26 @@ class CommunityPluginsDestination : NavScreen() {
     private fun taskerIntegrationPool(): List<CommunityPluginCardData> = listOf(
         taskerIntegration(
             id = TASKER_AI_ID,
-            title = "Gemini / ChatGPT Image Assistant",
-            description = "Tasker + AutoInput adapter used by the AI image-question flow. The current bundle contains Gemini v3 and ChatGPT v1 and safely supports both profiles on the same phone.",
+            title = getString(R.string.plugin_tasker_ai_title),
+            description = getString(R.string.plugin_tasker_ai_description),
             fileName = "Tasker_AI.prj.xml",
         ),
         taskerIntegration(
             id = NativePluginIds.LOCAL_AGENT,
-            title = "Local Agent",
-            description = "Required Tasker + AutoInput observer/executor for CyanBridge Local Agent. CyanBridge still owns planning, approvals, memory and recovery.",
+            title = getString(R.string.plugin_tasker_local_agent_title),
+            description = getString(R.string.plugin_tasker_local_agent_description),
             fileName = "CyanBridge_LocalAgent_Tasker.prj.xml",
         ),
         taskerIntegration(
             id = NativePluginIds.AUTO_DIARY,
-            title = "AutoDiary",
-            description = "Tasker profile for periodic screen-memory capture and package exclusions. Daily facts, summaries, Memory Vault and RAG remain inside CyanBridge.",
+            title = getString(R.string.plugin_tasker_autodiary_title),
+            description = getString(R.string.plugin_tasker_autodiary_description),
             fileName = "CyanBridge_AutoDiary_Tasker.prj.xml",
         ),
         taskerIntegration(
             id = NativePluginIds.VISUAL_DIARY,
-            title = "Visual Diary",
-            description = "Tasker profile that owns the periodic trigger. CyanBridge still captures from the glasses, saves images, runs vision inference and writes visual memory.",
+            title = getString(R.string.plugin_tasker_visual_diary_title),
+            description = getString(R.string.plugin_tasker_visual_diary_description),
             fileName = "CyanBridge_VisualDiary_Tasker.prj.xml",
         ),
     )
@@ -163,7 +175,7 @@ class CommunityPluginsDestination : NavScreen() {
         title = title,
         author = "CyanBridge",
         description = description,
-        badge = "Tasker",
+        badge = getString(R.string.plugin_badge_tasker),
         downloadsAll = 0,
         downloadsMonthly = 0,
         downloadsWeekly = 0,
@@ -182,6 +194,7 @@ class CommunityPluginsDestination : NavScreen() {
         pendingTaskerDownloadUrl = savedInstanceState?.getString(STATE_PENDING_TASKER_URL)
         pendingTaskerDownloadFileName = savedInstanceState?.getString(STATE_PENDING_TASKER_FILE_NAME)
         viewModel.refreshNativePlugins()
+        runCatching { com.fersaiyan.cyanbridge.plugins.PluginAssetPreparation.ensure(this) }
         setContent {
             CommunityPluginsScreen(
                 plugins = viewModel.communityPlugins,
@@ -520,65 +533,65 @@ private class AndroidCommunityPluginsPlatform(private val context: Context) : Co
         val hasOnboardStorage = selectedClass == DeviceClass.HEY_CYAN || selectedClass == DeviceClass.UNKNOWN
 
         val autoAudioDescription = when (selectedClass) {
-            DeviceClass.META_RAYBAN -> "Unavailable for Meta Ray-Ban: DAT does not expose HeyCyan onboard audio-file recording."
-            DeviceClass.MEIZU_MYVU -> "Unavailable for Meizu MYVU: device has no onboard audio file storage."
+            DeviceClass.META_RAYBAN -> context.getString(R.string.plugin_card_auto_audio_unavailable_meta)
+            DeviceClass.MEIZU_MYVU -> context.getString(R.string.plugin_card_auto_audio_unavailable_myvu)
             DeviceClass.MEMOMIND -> context.getString(R.string.memomind_no_onboard_audio)
-            DeviceClass.GENERIC_AUDIO -> "Unavailable for Earbuds / Audio-only glasses: device has no onboard audio file storage."
-            else -> "Record glasses audio in resilient 15-minute loops with optional speech extension and sync."
+            DeviceClass.GENERIC_AUDIO -> context.getString(R.string.plugin_card_auto_audio_unavailable_generic)
+            else -> context.getString(R.string.plugin_card_auto_audio_description)
         }
 
         val cameraUnavailableReason = when (selectedClass) {
-            DeviceClass.MEIZU_MYVU -> "Unavailable for Meizu MYVU: device has no camera."
+            DeviceClass.MEIZU_MYVU -> context.getString(R.string.plugin_card_camera_unavailable_myvu)
             DeviceClass.MEMOMIND -> context.getString(R.string.memomind_no_camera)
-            DeviceClass.GENERIC_AUDIO -> "Unavailable for Earbuds / Audio-only glasses: device has no camera."
-            DeviceClass.MOYOUNG_W620 -> "Unavailable for MoYoung / W620: direct camera capture is not validated yet."
+            DeviceClass.GENERIC_AUDIO -> context.getString(R.string.plugin_card_camera_unavailable_generic)
+            DeviceClass.MOYOUNG_W620 -> context.getString(R.string.plugin_card_camera_unavailable_moyoung)
             else -> null
         }
 
         return listOf(
             NativePluginCardData(
                 id = NativePluginIds.WALKING_AID,
-                title = "Walking Aid",
+                title = context.getString(R.string.walking_aid_title),
                 description = cameraUnavailableReason
-                    ?: "Real-time scene description and obstacle warnings for blind navigation. Captures images from glasses at regular intervals and describes the environment.",
-                badge = "Accessibility",
+                    ?: context.getString(R.string.plugin_card_walking_aid_description),
+                badge = context.getString(R.string.plugin_badge_accessibility),
                 enabled = hasCamera && CommunityPluginPrefs.isNativePluginEnabled(context, NativePluginIds.WALKING_AID),
                 hasSettings = true,
                 isAvailable = hasCamera,
             ),
             NativePluginCardData(
                 id = NativePluginIds.MEETING_SPARK_NOTES,
-                title = "Meeting Spark Notes",
-                description = "Turns live voice capture and chats into concise meeting summaries with action items.",
-                badge = "Productivity",
+                title = context.getString(R.string.compose_plugin_name_meeting_spark_notes),
+                description = context.getString(R.string.plugin_card_meeting_description),
+                badge = context.getString(R.string.plugin_badge_productivity),
                 enabled = CommunityPluginPrefs.isNativePluginEnabled(context, NativePluginIds.MEETING_SPARK_NOTES),
                 hasSettings = true,
             ),
             NativePluginCardData(
                 id = NativePluginIds.LIVE_CAPTION_RELAY,
-                title = "Live Caption Relay",
+                title = context.getString(R.string.compose_plugin_name_live_caption_relay),
                 description = if (selectedClass == DeviceClass.MEIZU_MYVU) {
-                    "Captions live speech and streams text directly to your Meizu MYVU heads-up display."
+                    context.getString(R.string.plugin_card_captions_description_myvu)
                 } else if (selectedClass == DeviceClass.MEMOMIND) {
                     context.getString(R.string.memomind_live_caption_description)
                 } else {
-                    "Captions live speech from your phone or Bluetooth glasses mic, with optional translation."
+                    context.getString(R.string.plugin_card_captions_description)
                 },
-                badge = "Accessibility",
+                badge = context.getString(R.string.plugin_badge_accessibility),
                 enabled = CommunityPluginPrefs.isNativePluginEnabled(context, NativePluginIds.LIVE_CAPTION_RELAY),
                 hasSettings = true,
             ),
             NativePluginCardData(
                 id = NativePluginIds.HANDS_FREE_TRANSLATOR,
-                title = "Hands-Free Translator",
+                title = context.getString(R.string.compose_plugin_name_handsfree_translator),
                 description = if (selectedClass == DeviceClass.MEIZU_MYVU) {
-                    "Continuously translates live speech and displays translated subtitles on your Meizu MYVU HUD."
+                    context.getString(R.string.plugin_card_translator_description_myvu)
                 } else if (selectedClass == DeviceClass.MEMOMIND) {
                     context.getString(R.string.memomind_translator_description)
                 } else {
-                    "Translates live speech from your phone or Bluetooth glasses mic. Ask your glasses to start it."
+                    context.getString(R.string.plugin_card_translator_description)
                 },
-                badge = "Language",
+                badge = context.getString(R.string.plugin_badge_language),
                 enabled = CommunityPluginPrefs.isNativePluginEnabled(context, NativePluginIds.HANDS_FREE_TRANSLATOR),
                 hasSettings = true,
             ),
@@ -586,15 +599,15 @@ private class AndroidCommunityPluginsPlatform(private val context: Context) : Co
                 id = NativePluginIds.ERRAND_BRAIN,
                 title = context.getString(R.string.plugin_remind_me_name),
                 description = context.getString(R.string.plugin_remind_me_description),
-                badge = "Planner",
+                badge = context.getString(R.string.plugin_badge_planner),
                 enabled = CommunityPluginPrefs.isNativePluginEnabled(context, NativePluginIds.ERRAND_BRAIN),
                 hasSettings = true,
             ),
             NativePluginCardData(
                 id = NativePluginIds.AUTO_AUDIO,
-                title = "Auto Audio",
+                title = context.getString(R.string.compose_plugin_name_auto_audio),
                 description = autoAudioDescription,
-                badge = "Media",
+                badge = context.getString(R.string.plugin_badge_media),
                 enabled = hasOnboardStorage && AutoAudioCapturePrefs.isEnabled(context),
                 hasSettings = true,
                 isAvailable = hasOnboardStorage,
@@ -602,10 +615,9 @@ private class AndroidCommunityPluginsPlatform(private val context: Context) : Co
             // Research use only; works with the phone camera, so no glasses camera is required.
             NativePluginCardData(
                 id = NativePluginIds.ORAL_LESION_BENCH,
-                title = "Oral Lesion Bench (experimental)",
-                description = "Uso em pesquisa, não é diagnóstico. Benchmarks oral-lesion models on a photo (glasses or phone) " +
-                    "and a spoken consultation in pt-BR, on this phone only.",
-                badge = "Experimental",
+                title = context.getString(R.string.plugin_card_oral_lesion_title),
+                description = context.getString(R.string.plugin_card_oral_lesion_description),
+                badge = context.getString(R.string.plugin_badge_experimental),
                 enabled = CommunityPluginPrefs.isNativePluginEnabled(context, NativePluginIds.ORAL_LESION_BENCH),
                 hasSettings = true,
             ),
@@ -632,7 +644,18 @@ private class AndroidCommunityPluginsPlatform(private val context: Context) : Co
             if (connection.responseCode != java.net.HttpURLConnection.HTTP_OK) {
                 error("HTTP ${connection.responseCode}")
             }
-            CommunityPluginCatalogParser.parse(connection.inputStream.bufferedReader().use { it.readText() })
+            CommunityPluginCatalogParser.parse(connection.inputStream.bufferedReader().use { it.readText() }).map { plugin ->
+                val localized = if (plugin.id == "chatgpt-gemini-assistant-tasker") {
+                    plugin.copy(
+                        title = context.getString(R.string.plugin_tasker_ai_title),
+                        description = context.getString(R.string.plugin_tasker_ai_description),
+                        badge = context.getString(R.string.plugin_badge_tasker),
+                    )
+                } else {
+                    plugin
+                }
+                localized.copy(badge = localizedPluginBadge(context, localized.badge))
+            }
         } finally {
             connection.disconnect()
         }

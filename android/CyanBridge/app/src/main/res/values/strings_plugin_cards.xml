@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugin_card_oral_lesion_title">Oral Lesion Bench (experimental)</string>
+    <string name="plugin_card_oral_lesion_description">Research use only, not a diagnosis. Benchmarks oral-lesion models on a photo (glasses or phone) and a spoken consultation in pt-BR, on this phone only.</string>
+    <string name="plugin_card_walking_aid_description">Real-time scene description and obstacle warnings for blind navigation. Captures images from glasses at regular intervals and describes the environment.</string>
+    <string name="plugin_card_walking_aid_no_camera">Unavailable for %1$s: these glasses have no camera usable by Walking Aid.</string>
+    <string name="plugin_card_meeting_description">Turns live voice capture and chats into concise meeting summaries with action items.</string>
+    <string name="plugin_card_captions_description">Captions live speech from your phone or Bluetooth glasses mic, with optional translation.</string>
+    <string name="plugin_card_captions_description_myvu">Captions live speech and streams text directly to your Meizu MYVU heads-up display.</string>
+    <string name="plugin_card_translator_description">Translates live speech from your phone or Bluetooth glasses mic. Ask your glasses to start it.</string>
+    <string name="plugin_card_translator_description_myvu">Continuously translates live speech and displays translated subtitles on your Meizu MYVU HUD.</string>
+    <string name="plugin_card_auto_audio_description">Record glasses audio in resilient 15-minute loops with optional speech extension and sync.</string>
+    <string name="plugin_card_auto_audio_unavailable_meta">Unavailable for Meta Ray-Ban: DAT does not expose HeyCyan onboard audio-file recording.</string>
+    <string name="plugin_card_auto_audio_unavailable_myvu">Unavailable for Meizu MYVU: device has no onboard audio file storage.</string>
+    <string name="plugin_card_auto_audio_unavailable_generic">Unavailable for Earbuds / Audio-only glasses: device has no onboard audio file storage.</string>
+    <string name="plugin_card_camera_unavailable_myvu">Unavailable for Meizu MYVU: device has no camera.</string>
+    <string name="plugin_card_camera_unavailable_generic">Unavailable for Earbuds / Audio-only glasses: device has no camera.</string>
+    <string name="plugin_card_camera_unavailable_moyoung">Unavailable for MoYoung / W620: direct camera capture is not validated yet.</string>
+    <string name="plugin_tasker_ai_title">Gemini / ChatGPT Image Assistant</string>
+    <string name="plugin_tasker_ai_description">Tasker + AutoInput adapter used by the AI image-question flow. The current bundle contains Gemini v3 and ChatGPT v1 and safely supports both profiles on the same phone.</string>
+    <string name="plugin_tasker_local_agent_title">Local Agent</string>
+    <string name="plugin_tasker_local_agent_description">Required Tasker + AutoInput observer/executor for CyanBridge Local Agent. CyanBridge still owns planning, approvals, memory and recovery.</string>
+    <string name="plugin_tasker_autodiary_title">AutoDiary</string>
+    <string name="plugin_tasker_autodiary_description">Tasker profile for periodic screen-memory capture and package exclusions. Daily facts, summaries, Memory Vault and RAG remain inside CyanBridge.</string>
+    <string name="plugin_tasker_visual_diary_title">Visual Diary</string>
+    <string name="plugin_tasker_visual_diary_description">Tasker profile that owns the periodic trigger. CyanBridge still captures from the glasses, saves images, runs vision inference and writes visual memory.</string>
+    <string name="plugin_badge_accessibility">Accessibility</string>
+    <string name="plugin_badge_productivity">Productivity</string>
+    <string name="plugin_badge_language">Language</string>
+    <string name="plugin_badge_planner">Planner</string>
+    <string name="plugin_badge_media">Media</string>
+    <string name="plugin_badge_experimental">Experimental</string>
+    <string name="plugin_badge_tasker">Tasker</string>
+</resources>

@@ -149,8 +149,8 @@ android {
         // Meta DAT declares minSdk 29.
         minSdk = 29
         targetSdk = 36
-        versionCode = 4314
-        versionName = "2.6.1-edit.20261222.14-rollback"
+        versionCode = 4315
+        versionName = "2.6.1-edit.20261222.15-plugins"
         if (testAbi != null && !testAbi.trim().isEmpty()) {
             ndk.abiFilters.add(testAbi.trim())
         }

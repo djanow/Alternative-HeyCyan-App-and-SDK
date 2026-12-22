@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugin_card_oral_lesion_title">Banc de lésions buccales (expérimental)</string>
+    <string name="plugin_card_oral_lesion_description">Usage expérimental uniquement, pas un diagnostic. Évalue des modèles de lésions buccales sur une photo (lunettes ou téléphone) et une consultation dictée en portugais (pt-BR), uniquement sur ce téléphone.</string>
+    <string name="plugin_card_walking_aid_description">Description de la scène et alertes d\'obstacles en temps réel pour se déplacer sans voir. Prend des images avec les lunettes à intervalles réguliers et décrit l\'environnement.</string>
+    <string name="plugin_card_walking_aid_no_camera">Indisponible pour %1$s : ces lunettes n\'ont pas de caméra utilisable par l\'Aide à la Marche.</string>
+    <string name="plugin_card_meeting_description">Transforme la capture vocale en direct et les discussions en résumés de réunion concis avec les actions à mener.</string>
+    <string name="plugin_card_captions_description">Sous-titre la parole en direct depuis le micro de votre téléphone ou de vos lunettes Bluetooth, avec traduction en option.</string>
+    <string name="plugin_card_captions_description_myvu">Sous-titre la parole en direct et envoie le texte sur l\'affichage tête haute de vos Meizu MYVU.</string>
+    <string name="plugin_card_translator_description">Traduit la parole depuis le micro de votre téléphone ou de vos lunettes Bluetooth. Demandez à vos lunettes de commencer.</string>
+    <string name="plugin_card_translator_description_myvu">Traduit en continu la parole et affiche les sous-titres traduits sur vos Meizu MYVU.</string>
+    <string name="plugin_card_auto_audio_description">Enregistre l\'audio des lunettes en boucles résilientes de 15 minutes, avec prolongation sur parole active et synchronisation.</string>
+    <string name="plugin_card_auto_audio_unavailable_meta">Indisponible pour Meta Ray-Ban : le DAT n\'expose pas l\'enregistrement audio embarqué HeyCyan.</string>
+    <string name="plugin_card_auto_audio_unavailable_myvu">Indisponible pour Meizu MYVU : l\'appareil n\'a pas de stockage audio embarqué.</string>
+    <string name="plugin_card_auto_audio_unavailable_generic">Indisponible pour les écouteurs / lunettes audio seul : pas de stockage audio embarqué.</string>
+    <string name="plugin_card_camera_unavailable_myvu">Indisponible pour Meizu MYVU : l\'appareil n\'a pas de caméra.</string>
+    <string name="plugin_card_camera_unavailable_generic">Indisponible pour les écouteurs / lunettes audio seul : pas de caméra.</string>
+    <string name="plugin_card_camera_unavailable_moyoung">Indisponible pour MoYoung / W620 : la capture caméra directe n\'est pas encore validée.</string>
+    <string name="plugin_tasker_ai_title">Assistant d\'images Gemini / ChatGPT</string>
+    <string name="plugin_tasker_ai_description">Profil Tasker + AutoInput utilisé pour les questions sur image. Le lot actuel contient Gemini v3 et ChatGPT v1 et prend en charge les deux profils sur le même téléphone.</string>
+    <string name="plugin_tasker_local_agent_title">Agent local</string>
+    <string name="plugin_tasker_local_agent_description">Profil Tasker + AutoInput requis pour l\'Agent local de CyanBridge. CyanBridge garde la planification, les approbations, la mémoire et la reprise.</string>
+    <string name="plugin_tasker_autodiary_title">AutoDiary</string>
+    <string name="plugin_tasker_autodiary_description">Profil Tasker pour la capture périodique de la mémoire d\'écran et les exclusions d\'applications. Les faits quotidiens, résumés, Memory Vault et RAG restent dans CyanBridge.</string>
+    <string name="plugin_tasker_visual_diary_title">Journal visuel</string>
+    <string name="plugin_tasker_visual_diary_description">Profil Tasker qui déclenche la capture périodique. CyanBridge capture depuis les lunettes, enregistre les images, lance l\'inférence visuelle et écrit la mémoire visuelle.</string>
+    <string name="plugin_badge_accessibility">Accessibilité</string>
+    <string name="plugin_badge_productivity">Productivité</string>
+    <string name="plugin_badge_language">Langues</string>
+    <string name="plugin_badge_planner">Planification</string>
+    <string name="plugin_badge_media">Média</string>
+    <string name="plugin_badge_experimental">Expérimental</string>
+    <string name="plugin_badge_tasker">Tasker</string>
+</resources>
