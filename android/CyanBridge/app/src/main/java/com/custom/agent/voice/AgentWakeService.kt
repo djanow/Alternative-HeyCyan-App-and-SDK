@@ -36,6 +36,8 @@ class AgentWakeService : Service() {
     private var started = false
     private var dictation = false
     private var stopAfterDictation = false
+    private var askMode = false
+    private var stopAfterAsk = false
     private var dictationTimeout: Job? = null
     private lateinit var core: AgentCore
 
@@ -76,11 +78,18 @@ class AgentWakeService : Service() {
             core.prefs.setJournalEnabled(true)
         } else if (intent?.action == ACTION_DICTATE) {
             stopAfterDictation = !core.prefs.wakeWordEnabled.value && !core.prefs.journalEnabled.value
+        } else if (intent?.action == ACTION_ASK) {
+            dictation = false
+            stopAfterDictation = false
+            askMode = false
+            stopAfterAsk = !core.prefs.wakeWordEnabled.value && !core.prefs.journalEnabled.value
         } else if (intent == null && !core.prefs.wakeWordEnabled.value && !core.prefs.journalEnabled.value) {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (!core.prefs.wakeWordEnabled.value && !core.prefs.journalEnabled.value && intent?.action != ACTION_DICTATE) {
+        if (!core.prefs.wakeWordEnabled.value && !core.prefs.journalEnabled.value &&
+            intent?.action != ACTION_DICTATE && intent?.action != ACTION_ASK
+        ) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -93,7 +102,8 @@ class AgentWakeService : Service() {
             }
         }
         if (intent?.action == ACTION_DICTATE) beginDictation()
-        return if (stopAfterDictation) START_NOT_STICKY else START_STICKY
+        if (intent?.action == ACTION_ASK) beginAsk()
+        return if (stopAfterDictation || stopAfterAsk) START_NOT_STICKY else START_STICKY
     }
 
     private fun startListening() {
@@ -103,6 +113,7 @@ class AgentWakeService : Service() {
             core.prefs.setWakeWordEnabled(false)
             core.prefs.setJournalEnabled(false)
             dictation = false
+            askMode = false
             stopSelf()
             return
         }
@@ -119,6 +130,7 @@ class AgentWakeService : Service() {
                 dictationTimeout?.cancel()
                 dictationTimeout = null
                 val message = when {
+                    askMode -> "Je t'écoute…"
                     core.prefs.journalEnabled.value && !dictation -> "Journal en cours — parlez"
                     dictation -> "Dictée en cours — parlez"
                     else -> "Mot-clé détecté — dites votre commande"
@@ -130,11 +142,13 @@ class AgentWakeService : Service() {
             override fun onCommand(text: String, durationMs: Long) {
                 dictationTimeout?.cancel()
                 dictationTimeout = null
-                val journal = core.prefs.journalEnabled.value && !dictation
+                val journal = core.prefs.journalEnabled.value && !dictation && !askMode
                 val label = if (journal) "Journal : ${text.take(50)}" else "Commande : ${text.take(60)}"
                 AgentServiceStatus.update(true, label)
                 updateNotification(label)
-                handleCommand(text, durationMs)
+                val forceCommand = askMode
+                askMode = false
+                handleCommand(text, durationMs, forceCommand = forceCommand)
             }
 
             override fun onWakeCommand(text: String, durationMs: Long) {
@@ -185,6 +199,39 @@ class AgentWakeService : Service() {
             } else {
                 AgentServiceStatus.update(true, "Écoute hors-ligne active — dites « ${core.prefs.wakePhrase.value} »")
                 updateNotification("Écoute hors-ligne active — dites « ${core.prefs.wakePhrase.value} »")
+            }
+        }
+    }
+
+    private fun beginAsk() {
+        val active = engine
+        if (active == null) {
+            AgentLogStore.error("Moteur vocal indisponible pour la question")
+            askMode = false
+            stopSelf()
+            return
+        }
+        askMode = true
+        active.dictateNext()
+        AgentServiceStatus.update(true, "Je t'écoute…")
+        updateNotification("Je t'écoute…")
+        dictationTimeout?.cancel()
+        dictationTimeout = serviceScope.launch {
+            delay(15_000)
+            if (!askMode) return@launch
+            askMode = false
+            AgentLogStore.warn("Aucune question détectée")
+            if (stopAfterAsk) {
+                stopListening("Aucune question détectée")
+                stopSelf()
+            } else {
+                val message = if (core.prefs.journalEnabled.value) {
+                    "Journal actif — mot-clé toujours actif"
+                } else {
+                    "Écoute hors-ligne active — dites « ${core.prefs.wakePhrase.value} »"
+                }
+                AgentServiceStatus.update(true, message)
+                updateNotification(message)
             }
         }
     }
@@ -248,6 +295,12 @@ class AgentWakeService : Service() {
             }
             if (isDictation && stopAfterDictation) {
                 stopListening("Note enregistrée")
+                stopSelf()
+                return@launch
+            }
+            if (forceCommand && stopAfterAsk) {
+                stopAfterAsk = false
+                stopListening("Réponse prête")
                 stopSelf()
                 return@launch
             }
@@ -337,6 +390,7 @@ class AgentWakeService : Service() {
 
     companion object {
         const val ACTION_START = "com.custom.agent.action.START"
+        const val ACTION_ASK = "com.custom.agent.action.ASK"
         const val ACTION_START_JOURNAL = "com.custom.agent.action.START_JOURNAL"
         const val ACTION_STOP_JOURNAL = "com.custom.agent.action.STOP_JOURNAL"
         const val ACTION_DICTATE = "com.custom.agent.action.DICTATE"

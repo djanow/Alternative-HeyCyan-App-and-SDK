@@ -36,6 +36,10 @@ bouton, batterie, OTA) reste intact ; Édit est la couche agent/voix/mémoire aj
 
 ### Téléphone (`com.custom.agent.*`)
 
+- **Accueil** : premier onglet, orienté usage quotidien. Bouton **Parler** (demande directe sans
+  mot-clé), état lunettes/PC/téléphone, journal, résumé du jour, derniers souvenirs, accès
+  rapide aux réglages et carte « conseil d’Astérix » (avec un mode démo si aucun VLM n’est
+  chargé).
 - **Persona** : le prompt système d'Édit est chaleureux, motivant, avec humour absurde/noir
   dosé ; « mode sérieux » coupe l'humour.
 - **Cerveau PC** : préférences `edit_backend_*`, bouton « Tester le PC », bouton « Utiliser le

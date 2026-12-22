@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -130,6 +131,8 @@ private fun AgentScreen() {
     var pendingJournal by remember { mutableStateOf(false) }
     var pendingGesture by remember { mutableStateOf(false) }
     var pendingEnroll by remember { mutableStateOf(false) }
+    var pendingAsk by remember { mutableStateOf(false) }
+    var backendOnline by remember { mutableStateOf<Boolean?>(null) }
     var showWakeWordDialog by remember { mutableStateOf(false) }
     var enrollBusy by remember { mutableStateOf(false) }
     var enrollText by remember { mutableStateOf("") }
@@ -147,7 +150,13 @@ private fun AgentScreen() {
         val microphone = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         if (microphone) {
-            if (pendingEnroll) {
+            if (pendingAsk) {
+                pendingAsk = false
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, AgentWakeService::class.java).setAction(AgentWakeService.ACTION_ASK),
+                )
+            } else if (pendingEnroll) {
                 pendingEnroll = false
                 showWakeWordDialog = true
             } else if (pendingGesture) {
@@ -179,6 +188,7 @@ private fun AgentScreen() {
             pendingJournal = false
             pendingGesture = false
             pendingEnroll = false
+            pendingAsk = false
             prefs.setWakeWordEnabled(false)
             prefs.setJournalEnabled(false)
             prefs.setGestureEnabled(false)
@@ -337,6 +347,46 @@ private fun AgentScreen() {
         )
     }
 
+    fun startAsk() {
+        val missing = permissions.filter {
+            ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isNotEmpty()) {
+            pendingAsk = true
+            permissionLauncher.launch(missing.toTypedArray())
+        } else {
+            pendingAsk = false
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, AgentWakeService::class.java).setAction(AgentWakeService.ACTION_ASK),
+            )
+        }
+    }
+
+    fun summarizeDay() {
+        scope.launch {
+            val now = System.currentTimeMillis()
+            val today = java.time.LocalDate.now()
+            val start = today.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val text = runCatching { core.repository.journalText(start, now) }.getOrDefault("")
+            if (text.isBlank()) {
+                AgentLogStore.warn("Aucune note JOURNAL aujourd'hui")
+                return@launch
+            }
+            AgentLogStore.info("Résumé de ${text.length} caractères de journal…")
+            val summary = core.editBackend.summarizeJournal(text, today.toString())
+            if (summary == null) {
+                AgentLogStore.warn("Résumé impossible : backend PC indisponible")
+                return@launch
+            }
+            core.repository.saveJournalSummary(summary, today.toString())
+            AgentLogStore.add("JOURNAL", summary)
+            if (core.prefs.autoSpeakEnabled.value) {
+                runCatching { core.speaker.speak(summary, core.prefs.ttsLanguage.value) }
+            }
+        }
+    }
+
     fun startDictation() {
         val missing = permissions.filter {
             ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
@@ -369,9 +419,27 @@ private fun AgentScreen() {
         }
     }
 
+    fun toggleWake(enabled: Boolean) {
+        if (enabled) {
+            startWakeWithPermission()
+        } else {
+            prefs.setWakeWordEnabled(false)
+            context.stopService(Intent(context, AgentWakeService::class.java))
+        }
+    }
+
     LaunchedEffect(Unit) {
+        var tick = 0
         while (true) {
             deviceStatus = withContext(Dispatchers.IO) { core.tools.glassesStatus() }
+            if (tick % 5 == 0) {
+                backendOnline = if (core.editBackend.isEnabled()) {
+                    withContext(Dispatchers.IO) { core.editBackend.health().contains("\"status\":\"ok\"") }
+                } else {
+                    false
+                }
+            }
+            tick++
             delay(2_000)
         }
     }
@@ -391,14 +459,36 @@ private fun AgentScreen() {
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             AgentStatusCard(deviceStatus, vlmStatus.state, vlmStatus.modelName, serviceRunning, serviceMessage, gestureRunning, gestureMessage)
-            TabRow(selectedTabIndex = selectedTab) {
-                listOf("Wake", "Contrôles", "Modèles", "Historique", "Debug").forEachIndexed { index, title ->
+            ScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 16.dp) {
+                listOf("Accueil", "Wake", "Contrôles", "Modèles", "Historique", "Debug").forEachIndexed { index, title ->
                     Tab(selected = selectedTab == index, onClick = { selectedTab = index }, text = { Text(title) })
                 }
             }
             Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp)) {
                 when (selectedTab) {
-                    0 -> WakeWordTab(
+                    0 -> DashboardTab(
+                        wakeEnabled = wakeEnabled,
+                        onWakeChange = { toggleWake(it) },
+                        serviceRunning = serviceRunning,
+                        serviceMessage = serviceMessage,
+                        wakePhrase = wakePhrase,
+                        onConfigureWake = { selectedTab = 1 },
+                        journalEnabled = journalEnabled,
+                        onJournalChange = { enabled -> if (enabled) startJournal() else stopJournal() },
+                        onTalk = { startAsk() },
+                        onDictate = { startDictation() },
+                        onSummarizeDay = { summarizeDay() },
+                        onOpenHistory = { selectedTab = 4 },
+                        onOpenSettings = { selectedTab = 2 },
+                        notes = notes,
+                        glassesStatus = deviceStatus,
+                        backendOnline = backendOnline,
+                        backendEnabled = editBackendEnabled,
+                        vlmState = vlmStatus.state,
+                        useRemote = useRemote,
+                        localPath = localPath,
+                    )
+                    1 -> WakeWordTab(
                         wakeEnabled = wakeEnabled,
                         onWakeChange = { enabled ->
                             if (enabled) {
@@ -426,7 +516,7 @@ private fun AgentScreen() {
                         },
                         onRecordWakeWord = { openWakeWordEnrollment() },
                     )
-                    1 -> ControlsTab(
+                    2 -> ControlsTab(
                         autoOcrEnabled = autoOcrEnabled,
                         onAutoOcrChange = prefs::setAutoOcrEnabled,
                         transcriptionEnabled = transcriptionEnabled,
@@ -504,7 +594,7 @@ private fun AgentScreen() {
                             AgentLogStore.info("Cerveau PC activé comme VLM distant")
                         },
                     )
-                    2 -> ModelsTab(
+                    3 -> ModelsTab(
                         localPath = localPath,
                         importing = importing,
                         vlmState = vlmStatus.state,
@@ -523,7 +613,7 @@ private fun AgentScreen() {
                         onLoadModel = { scope.launch { core.vlm.loadLocal() } },
                         onUnloadModel = { scope.launch { core.vlm.unloadLocal() } },
                     )
-                    3 -> HistoryTab(notes = notes, ocrRows = ocrRows)
+                    4 -> HistoryTab(notes = notes, ocrRows = ocrRows)
                     else -> DebugTab(
                         logs = logs,
                         onRunCommand = { command, onDone ->
@@ -676,6 +766,165 @@ private fun modelLabel(state: VlmState, modelName: String?): String = when (stat
     VlmState.LOADING -> "chargement…"
     VlmState.ERROR -> "erreur"
     VlmState.UNLOADED -> "déchargé"
+}
+
+@Composable
+private fun DashboardTab(
+    wakeEnabled: Boolean,
+    onWakeChange: (Boolean) -> Unit,
+    serviceRunning: Boolean,
+    serviceMessage: String,
+    wakePhrase: String,
+    onConfigureWake: () -> Unit,
+    journalEnabled: Boolean,
+    onJournalChange: (Boolean) -> Unit,
+    onTalk: () -> Unit,
+    onDictate: () -> Unit,
+    onSummarizeDay: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onOpenSettings: () -> Unit,
+    notes: List<com.custom.agent.storage.AgentNoteEntity>,
+    glassesStatus: JsonObject,
+    backendOnline: Boolean?,
+    backendEnabled: Boolean,
+    vlmState: VlmState,
+    useRemote: Boolean,
+    localPath: String,
+) {
+    val glassesConnected = glassesStatus.get("ble_connected")?.asBoolean == true
+    val glassesBattery = glassesStatus.get("glasses_battery_percent")?.takeIf { !it.isJsonNull }?.asInt
+    val phoneBattery = glassesStatus.get("phone_battery_percent")?.takeIf { !it.isJsonNull }?.asInt
+    val freeRam = glassesStatus.get("free_ram_mb")?.takeIf { !it.isJsonNull }?.asInt
+    val selected = glassesStatus.get("selected_glasses")?.takeIf { it.isJsonPrimitive }?.asString ?: "?"
+    val brain = when {
+        useRemote -> "Cerveau PC"
+        vlmState == VlmState.READY -> "VLM local"
+        localPath.isNotBlank() -> "Local à charger"
+        else -> "Mode démo"
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Édit", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (serviceRunning) "À l’écoute — « $wakePhrase »" else "Prête quand tu veux",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Text(
+                        if (serviceRunning) "ON" else "OFF",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (serviceRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onTalk, modifier = Modifier.weight(1f)) { Text("Parler") }
+                    OutlinedButton(onClick = { onWakeChange(!wakeEnabled) }, modifier = Modifier.weight(1f)) {
+                        Text(if (wakeEnabled) "Couper" else "Wake word")
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onConfigureWake, modifier = Modifier.weight(1f)) {
+                        Text("Configurer le wake word")
+                    }
+                }
+                if (serviceRunning) {
+                    Text(serviceMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MiniStatusCard(
+                "Lunettes",
+                if (glassesConnected) "Connectées" else "Hors ligne",
+                glassesBattery?.let { "$it % • $selected" } ?: selected,
+                Modifier.weight(1f),
+            )
+            MiniStatusCard(
+                "PC",
+                when (backendOnline) {
+                    true -> "En ligne"
+                    false -> "Hors ligne"
+                    null -> "Vérification…"
+                },
+                if (backendEnabled) brain else "Mémoire PC coupée",
+                Modifier.weight(1f),
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MiniStatusCard("Téléphone", "${phoneBattery?.let { "$it %" } ?: "—"}", "RAM libre ${freeRam?.let { "$it Mo" } ?: "?"}", Modifier.weight(1f))
+            MiniStatusCard("Mémoire", "${notes.size} souvenir${if (notes.size > 1) "s" else ""}", "notes, OCR, journal", Modifier.weight(1f))
+        }
+        SectionTitle("Actions rapides")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onDictate, modifier = Modifier.weight(1f)) { Text("Dicter une note") }
+            OutlinedButton(onClick = onSummarizeDay, modifier = Modifier.weight(1f)) { Text("Résumer la journée") }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onOpenHistory, modifier = Modifier.weight(1f)) { Text("Historique") }
+            OutlinedButton(onClick = onOpenSettings, modifier = Modifier.weight(1f)) { Text("Réglages") }
+        }
+        SwitchRow(
+            "Journal de journée",
+            "Transcrit tout ce qui est dit et garde le wake word actif.",
+            journalEnabled,
+            onJournalChange,
+        )
+        if (notes.isNotEmpty()) {
+            SectionTitle("Derniers souvenirs")
+            notes.take(3).forEach { note ->
+                Card(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                    Column(Modifier.padding(10.dp)) {
+                        Text(note.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text("${note.type} • ${noteDate(note.createdAt)}", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+        AsterixTip(serviceRunning, glassesConnected, backendOnline, vlmState, useRemote, wakePhrase)
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun MiniStatusCard(title: String, primary: String, detail: String, modifier: Modifier = Modifier) {
+    Card(modifier) {
+        Column(Modifier.padding(12.dp)) {
+            Text(title, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(primary, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(detail, style = MaterialTheme.typography.labelSmall, maxLines = 2)
+        }
+    }
+}
+
+@Composable
+private fun AsterixTip(
+    listening: Boolean,
+    glassesConnected: Boolean,
+    backendOnline: Boolean?,
+    vlmState: VlmState,
+    useRemote: Boolean,
+    wakePhrase: String,
+) {
+    val quote = when {
+        listening -> "La potion magique est prête : dis « $wakePhrase » et on y va."
+        !glassesConnected -> "Pas de lunettes, pas de menhir : je reste dans ta poche."
+        backendOnline == false -> "Par Toutatis, le PC fait dodo ! Je garde la potion pour plus tard."
+        vlmState == VlmState.UNLOADED && !useRemote -> "Pas de VLM chargé : on peut quand même discuter en mode démo."
+        else -> "Un petit coup de potion magique ? Appuie sur Parler."
+    }
+    Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        Column(Modifier.padding(12.dp)) {
+            Text("Le conseil d’Astérix", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(quote, style = MaterialTheme.typography.bodySmall)
+        }
+    }
 }
 
 @Composable

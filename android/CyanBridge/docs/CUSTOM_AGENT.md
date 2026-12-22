@@ -27,6 +27,14 @@ Le moteur vocal utilise le modèle français `vosk-model-small-fr-0.22` embarqu�
 fois dans `files/agent_models/vosk-model-small-fr-0.22/`). La langue de dictée est donc le
 français ; le TTS est verrouillé sur le français.
 
+## Écran d'accueil
+
+Le premier onglet **Accueil** résume l'usage quotidien : bouton **Parler** (une question sans
+mot-clé, via `AgentWakeService.ACTION_ASK`), état des lunettes, du PC et du téléphone,
+journal, résumé du jour, derniers souvenirs et carte « conseil d'Astérix » (mode démo si
+aucun VLM n'est chargé). Les onglets suivants restent **Wake**, **Contrôles**, **Modèles**,
+**Historique** et **Debug**.
+
 ## Outils exposés au VLM
 
 Le registre public contient onze outils :
