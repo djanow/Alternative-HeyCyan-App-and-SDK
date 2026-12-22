@@ -27,6 +27,8 @@ class AgentVoiceEngine(
     interface Listener {
         fun onWake()
         fun onCommand(text: String, durationMs: Long)
+        /** A wake-word command heard while the day journal is running. */
+        fun onWakeCommand(text: String, durationMs: Long) = onCommand(text, durationMs)
         fun onError(error: Throwable)
     }
 
@@ -87,6 +89,8 @@ class AgentVoiceEngine(
         var commandStartedAt = 0L
         var lastSpeechAt = 0L
         var commandSpeechFrames = 0
+        var journalUtterance = false
+        var wakeInCommand = false
         val preRoll = ArrayDeque<ShortArray>()
         try {
             val modelDir = AgentModelStore.ensureVoskModel(context)
@@ -120,18 +124,26 @@ class AgentVoiceEngine(
                 when (state) {
                     State.WAKE -> {
                         if (speech && (dictateRequested || journaling)) {
-                            val isJournal = journaling
+                            val isJournal = journaling && !dictateRequested
                             dictateRequested = false
                             AgentLogStore.info(if (isJournal) "Journal : phrase en cours" else "Dictée de note démarrée")
                             listener.onWake()
                             command?.close()
+                            val frames = preRoll.toList() + buffer.copyOf(read)
+                            preRoll.clear()
+                            journalUtterance = isJournal
+                            wakeInCommand = false
+                            if (isJournal) {
+                                // En mode journal, le reconnaisseur de mot-clé écoute aussi la phrase
+                                // pour détecter un ordre adressé à l'assistant au milieu du journal.
+                                val currentWake = wake
+                                frames.forEach { frame -> currentWake?.acceptWaveForm(frame, frame.size) }
+                                val heard = "${textOf(currentWake?.partialResult)} ${textOf(currentWake?.result)}"
+                                if (isWakeWord(heard)) wakeInCommand = true
+                            }
                             val dictation = Recognizer(model, SAMPLE_RATE.toFloat())
                             command = dictation
-                            while (preRoll.isNotEmpty()) {
-                                val frame = preRoll.removeFirst()
-                                dictation.acceptWaveForm(frame, frame.size)
-                            }
-                            dictation.acceptWaveForm(buffer, read)
+                            frames.forEach { frame -> dictation.acceptWaveForm(frame, frame.size) }
                             state = State.COMMAND
                             commandStartedAt = now
                             lastSpeechAt = now
@@ -150,6 +162,8 @@ class AgentVoiceEngine(
                                 currentWake.reset()
                                 command?.close()
                                 command = Recognizer(model, SAMPLE_RATE.toFloat())
+                                journalUtterance = false
+                                wakeInCommand = false
                                 state = State.COMMAND
                                 commandStartedAt = now
                                 lastSpeechAt = now
@@ -163,6 +177,11 @@ class AgentVoiceEngine(
                     State.COMMAND -> {
                         val activeCommand = command ?: continue
                         activeCommand.acceptWaveForm(buffer, read)
+                        if (journalUtterance) {
+                            wake?.acceptWaveForm(buffer, read)
+                            val heard = "${textOf(wake?.partialResult)} ${textOf(wake?.result)}"
+                            if (isWakeWord(heard)) wakeInCommand = true
+                        }
                         if (speech) {
                             lastSpeechAt = now
                             commandSpeechFrames++
@@ -177,11 +196,15 @@ class AgentVoiceEngine(
                             state = State.WAKE
                             preRoll.clear()
                             val cleaned = cleanCommand(finalText)
-                            if (!tooLong && cleaned.isNotBlank()) {
-                                listener.onCommand(cleaned, now - commandStartedAt)
-                            } else if (tooLong && cleaned.isNotBlank()) {
-                                listener.onCommand(cleaned, now - commandStartedAt)
+                            if (cleaned.isNotBlank()) {
+                                if (journalUtterance && wakeInCommand) {
+                                    listener.onWakeCommand(cleaned, now - commandStartedAt)
+                                } else {
+                                    listener.onCommand(cleaned, now - commandStartedAt)
+                                }
                             }
+                            journalUtterance = false
+                            wakeInCommand = false
                             wake?.reset()
                         }
                     }

@@ -137,6 +137,15 @@ class AgentWakeService : Service() {
                 handleCommand(text, durationMs)
             }
 
+            override fun onWakeCommand(text: String, durationMs: Long) {
+                dictationTimeout?.cancel()
+                dictationTimeout = null
+                AgentLogStore.info("Wake word pendant le journal : $text")
+                AgentServiceStatus.update(true, "Commande : ${text.take(60)}")
+                updateNotification("Commande : ${text.take(60)}")
+                handleCommand(text, durationMs, forceCommand = true)
+            }
+
             override fun onError(error: Throwable) {
                 AgentServiceStatus.update(false, "Erreur du moteur vocal : ${error.message}")
                 updateNotification("Erreur du moteur vocal")
@@ -180,10 +189,10 @@ class AgentWakeService : Service() {
         }
     }
 
-    private fun handleCommand(text: String, durationMs: Long) {
+    private fun handleCommand(text: String, durationMs: Long, forceCommand: Boolean = false) {
         serviceScope.launch {
             val isDictation = dictation
-            val isJournal = core.prefs.journalEnabled.value && !isDictation
+            val isJournal = core.prefs.journalEnabled.value && !isDictation && !forceCommand
             dictation = false
             if (isJournal) {
                 val lower = text.lowercase()
@@ -243,8 +252,13 @@ class AgentWakeService : Service() {
                 return@launch
             }
             if (engine?.isRunning() == true) {
-                AgentServiceStatus.update(true, "Écoute hors-ligne active — dites « ${core.prefs.wakePhrase.value} »")
-                updateNotification("Écoute hors-ligne active — dites « ${core.prefs.wakePhrase.value} »")
+                if (core.prefs.journalEnabled.value) {
+                    AgentServiceStatus.update(true, "Journal actif — mot-clé toujours actif")
+                    updateNotification("Journal actif — mot-clé toujours actif")
+                } else {
+                    AgentServiceStatus.update(true, "Écoute hors-ligne active — dites « ${core.prefs.wakePhrase.value} »")
+                    updateNotification("Écoute hors-ligne active — dites « ${core.prefs.wakePhrase.value} »")
+                }
             }
         }
     }

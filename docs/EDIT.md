@@ -45,7 +45,9 @@ bouton, batterie, OTA) reste intact ; Édit est la couche agent/voix/mémoire aj
   sans bloquer la réponse) ; les souvenirs pertinents sont recherchés via `/memory/search`
   avant une commande et injectés dans le prompt.
 - **Journal de journée** : interrupteur UI ; chaque phrase détectée est transcrite localement
-  en note `JOURNAL`, poussée vers la mémoire PC, sans TTS pendant le journal. Arrêt par
+  en note `JOURNAL`, poussée vers la mémoire PC, sans TTS pendant le journal. Le
+  reconnaisseur de mot-clé continue de tourner en parallèle : une phrase contenant le wake
+  word est routée vers l'assistant (réponse TTS), le reste va au journal. Arrêt par
   « arrête le journal » ou par l'interrupteur.
 - **Dictée à la demande** : « Dicter une note maintenant » capture la phrase suivante sans
   mot-clé et l'enregistre comme note nommée.
