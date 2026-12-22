@@ -19,18 +19,19 @@ class AgentSpeaker(context: Context) {
 
     suspend fun speak(text: String, languageTag: String = "fr"): Boolean {
         if (text.isBlank()) return true
+        val effectiveLanguage = languageTag.trim().takeIf { it.startsWith("fr", ignoreCase = true) } ?: "fr"
         val started = withContext(Dispatchers.Main) { runCatching { speaker.awaitStarted(4_000) }.getOrDefault(false) }
         if (!started) {
             AgentLogStore.warn("TTS indisponible")
             return false
         }
-        withContext(Dispatchers.Main) { runCatching { speaker.preferAgentVoice(languageTag) } }
+        withContext(Dispatchers.Main) { runCatching { speaker.preferAgentVoice(effectiveLanguage) } }
         val spoken = withTimeoutOrNull(20_000) {
             suspendCancellableCoroutine { continuation ->
                 val accepted = runCatching {
                     speaker.speak(
                         text = text.take(700),
-                        languageTag = languageTag,
+                        languageTag = effectiveLanguage,
                         utteranceId = "custom_agent_${System.currentTimeMillis()}",
                         streamType = null,
                         onDone = { if (continuation.isActive) continuation.resume(true) },

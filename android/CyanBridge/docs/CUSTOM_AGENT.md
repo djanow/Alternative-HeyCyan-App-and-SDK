@@ -1,4 +1,4 @@
-# Agent IA embarqué (couche `com.custom.agent.*`)
+# Édit — agent embarqué (couche `com.custom.agent.*`)
 
 La conception produit/stack complète (backend PC, mémoire, journal, gestes, suite) est
 dans [docs/EDIT.md](../../../docs/EDIT.md). Cette fourche de CyanBridge ajoute un agent autonome et embarqué sans modifier les
@@ -25,7 +25,7 @@ dans le manifeste (activité `AgentActivity` + service `AgentWakeService`).
 Le moteur vocal utilise le modèle français `vosk-model-small-fr-0.22` embarqué dans
 `assets/custom_agent/vosk-model-small-fr-0.22.zip` (41 Mo compressés, 68 Mo extraits une
 fois dans `files/agent_models/vosk-model-small-fr-0.22/`). La langue de dictée est donc le
-français ; le TTS suit la langue réglée dans l'onglet Contrôles.
+français ; le TTS est verrouillé sur le français.
 
 ## Outils exposés au VLM
 
@@ -85,7 +85,7 @@ désactive proprement l'interrupteur et l'écrit dans le journal.
 
 ## Installer un VLM local
 
-Le bouton **Enregistrer un wake word** coupe le service d'écoute le temps de la
+Dans l'onglet **Wake**, le bouton **Enregistrer un wake word** coupe le service d'écoute le temps de la
 capture, enregistre 2,5 s, transcrit la phrase avec Vosk et la propose comme mot-clé
 (modifiable). C'est un mot-clé textuel personnalisé, pas un modèle acoustique entraîné.
 
@@ -100,7 +100,7 @@ Sur le téléphone :
 
 1. Copier un fichier `.litertlm` compatible LiteRT-LM (par exemple SmolVLM, PaliGemma,
    Qwen2-VL ou Gemma 3n exporté en `.litertlm`) dans le stockage du téléphone.
-2. Ouvrir **Agent IA** → onglet **Modèles** → **Choisir un modèle** et sélectionner le
+2. Ouvrir **Édit** (icône Édit) → onglet **Modèles** → **Choisir un modèle** et sélectionner le
    fichier. Il est copié en flux dans le stockage privé de l'application
    (`files/agent_models/`).
 3. Appuyer sur **Charger**. L'état et la mémoire libre sont visibles en haut de l'écran.

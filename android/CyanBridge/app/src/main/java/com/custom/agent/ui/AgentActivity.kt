@@ -392,13 +392,13 @@ private fun AgentScreen() {
         Column(Modifier.fillMaxSize().padding(padding)) {
             AgentStatusCard(deviceStatus, vlmStatus.state, vlmStatus.modelName, serviceRunning, serviceMessage, gestureRunning, gestureMessage)
             TabRow(selectedTabIndex = selectedTab) {
-                listOf("Contrôles", "Modèles", "Historique", "Debug").forEachIndexed { index, title ->
+                listOf("Wake", "Contrôles", "Modèles", "Historique", "Debug").forEachIndexed { index, title ->
                     Tab(selected = selectedTab == index, onClick = { selectedTab = index }, text = { Text(title) })
                 }
             }
             Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp)) {
                 when (selectedTab) {
-                    0 -> ControlsTab(
+                    0 -> WakeWordTab(
                         wakeEnabled = wakeEnabled,
                         onWakeChange = { enabled ->
                             if (enabled) {
@@ -408,6 +408,25 @@ private fun AgentScreen() {
                                 context.stopService(Intent(context, AgentWakeService::class.java))
                             }
                         },
+                        serviceRunning = serviceRunning,
+                        serviceMessage = serviceMessage,
+                        wakePhrase = wakePhrase,
+                        onApplyWakePhrase = { phrase ->
+                            if (phrase.isNotBlank()) {
+                                prefs.setWakePhrase(phrase)
+                                AgentLogStore.info("Wake word appliqué : « $phrase »")
+                                if (prefs.wakeWordEnabled.value && !prefs.journalEnabled.value) {
+                                    context.stopService(Intent(context, AgentWakeService::class.java))
+                                    ContextCompat.startForegroundService(
+                                        context,
+                                        Intent(context, AgentWakeService::class.java).setAction(AgentWakeService.ACTION_START),
+                                    )
+                                }
+                            }
+                        },
+                        onRecordWakeWord = { openWakeWordEnrollment() },
+                    )
+                    1 -> ControlsTab(
                         autoOcrEnabled = autoOcrEnabled,
                         onAutoOcrChange = prefs::setAutoOcrEnabled,
                         transcriptionEnabled = transcriptionEnabled,
@@ -422,9 +441,6 @@ private fun AgentScreen() {
                         onFaceMemoryChange = { enabled -> if (enabled) startFaceMemory() else stopFaceMemory() },
                         sceneMemoryEnabled = sceneMemoryEnabled,
                         onSceneMemoryChange = { enabled -> if (enabled) startSceneMemory() else stopSceneMemory() },
-                        wakePhrase = wakePhrase,
-                        onWakePhraseChange = prefs::setWakePhrase,
-                        onRecordWakeWord = { openWakeWordEnrollment() },
                         ttsLanguage = ttsLanguage,
                         onTtsLanguageChange = prefs::setTtsLanguage,
                         webhookUrl = webhookUrl,
@@ -465,7 +481,7 @@ private fun AgentScreen() {
                             AgentLogStore.info("Cerveau PC activé comme VLM distant")
                         },
                     )
-                    1 -> ModelsTab(
+                    2 -> ModelsTab(
                         localPath = localPath,
                         importing = importing,
                         vlmState = vlmStatus.state,
@@ -484,7 +500,7 @@ private fun AgentScreen() {
                         onLoadModel = { scope.launch { core.vlm.loadLocal() } },
                         onUnloadModel = { scope.launch { core.vlm.unloadLocal() } },
                     )
-                    2 -> HistoryTab(notes = notes, ocrRows = ocrRows)
+                    3 -> HistoryTab(notes = notes, ocrRows = ocrRows)
                     else -> DebugTab(
                         logs = logs,
                         onRunCommand = { command, onDone ->
@@ -640,9 +656,77 @@ private fun modelLabel(state: VlmState, modelName: String?): String = when (stat
 }
 
 @Composable
-private fun ControlsTab(
+private fun WakeWordTab(
     wakeEnabled: Boolean,
     onWakeChange: (Boolean) -> Unit,
+    serviceRunning: Boolean,
+    serviceMessage: String,
+    wakePhrase: String,
+    onApplyWakePhrase: (String) -> Unit,
+    onRecordWakeWord: () -> Unit,
+) {
+    var phrase by remember(wakePhrase) { mutableStateOf(wakePhrase) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
+        SectionTitle("Wake word d’Édit")
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp)) {
+                Text(
+                    if (serviceRunning) "Service d’écoute actif" else "Service d’écoute arrêté",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (serviceRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                )
+                Text(
+                    serviceMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    "Mot-clé actuel : « $wakePhrase »",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        SwitchRow(
+            "Écoute du wake word",
+            "Vosk hors-ligne dans un service de premier plan. Le mot-clé est reconnu sur le téléphone, puis la commande est transcrite et traitée.",
+            wakeEnabled,
+            onWakeChange,
+        )
+        SectionTitle("Choisir un mot-clé")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("hey édit", "hey cyan").forEach { preset ->
+                OutlinedButton(onClick = { phrase = preset }, modifier = Modifier.weight(1f)) {
+                    Text(preset, maxLines = 1)
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("ok édit", "assistant").forEach { preset ->
+                OutlinedButton(onClick = { phrase = preset }, modifier = Modifier.weight(1f)) {
+                    Text(preset, maxLines = 1)
+                }
+            }
+        }
+        AgentField(phrase, { phrase = it }, "Mot-clé (modifiable)")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { onApplyWakePhrase(phrase) }, enabled = phrase.isNotBlank()) {
+                Text("Appliquer")
+            }
+            OutlinedButton(onClick = onRecordWakeWord) {
+                Text("Enregistrer un wake word")
+            }
+        }
+        Text(
+            "Appliquer redémarre l’écoute si elle est active. Enregistrer coupe l’écoute, capture 2,5 s, transcrit avec Vosk et propose la phrase. C’est un mot-clé textuel personnalisé, pas un modèle acoustique entraîné.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun ControlsTab(
     autoOcrEnabled: Boolean,
     onAutoOcrChange: (Boolean) -> Unit,
     transcriptionEnabled: Boolean,
@@ -657,9 +741,6 @@ private fun ControlsTab(
     onFaceMemoryChange: (Boolean) -> Unit,
     sceneMemoryEnabled: Boolean,
     onSceneMemoryChange: (Boolean) -> Unit,
-    wakePhrase: String,
-    onWakePhraseChange: (String) -> Unit,
-    onRecordWakeWord: () -> Unit,
     ttsLanguage: String,
     onTtsLanguageChange: (String) -> Unit,
     webhookUrl: String,
@@ -681,12 +762,6 @@ private fun ControlsTab(
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
         SectionTitle("Réactivité")
-        SwitchRow(
-            "Wake word hors-ligne",
-            "Vosk local dans un service de premier plan ; « hey cyan » ouvre la commande.",
-            wakeEnabled,
-            onWakeChange,
-        )
         SwitchRow(
             "Journal de journée",
             "Transcrit chaque phrase en notes « JOURNAL » locales et synchronisées au PC ; aucune lecture TTS pendant le journal. Dis « arrête le journal » ou coupe l’interrupteur.",
@@ -711,13 +786,7 @@ private fun ControlsTab(
             sceneMemoryEnabled,
             onSceneMemoryChange,
         )
-        AgentField(wakePhrase, onWakePhraseChange, "Mot-clé (ex. hey cyan)")
-        OutlinedButton(onClick = onRecordWakeWord) { Text("Enregistrer un wake word") }
-        Text(
-            "Enregistre une phrase courte, la transcrit localement avec Vosk et l’utilise comme mot-clé. Ce n’est pas un modèle acoustique entraîné : le reconnaissance reste textuelle.",
-            style = MaterialTheme.typography.bodySmall,
-        )
-        AgentField(ttsLanguage, onTtsLanguageChange, "Langue TTS (ex. fr)")
+        AgentField(ttsLanguage, onTtsLanguageChange, "Langue TTS (fr)")
         Spacer(Modifier.height(8.dp))
 
         SectionTitle("Capture & notes")

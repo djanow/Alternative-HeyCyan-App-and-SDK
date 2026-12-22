@@ -69,7 +69,7 @@ class AgentCommandRunner(
                     }
                     context += "\n\nRésultats des outils :\n" + outcomes.joinToString("\n")
                 }
-                is AgentModelOutput.Answer -> return output.text.trim().ifBlank { lastSummary }
+                is AgentModelOutput.Answer -> return ensureFrench(output.text.trim().ifBlank { lastSummary })
                 is AgentModelOutput.Invalid -> {
                     AgentLogStore.warn("Réponse JSON invalide du modèle")
                     context += "\n\nTa réponse précédente n'était pas un JSON d'outil valide. " +
@@ -80,9 +80,22 @@ class AgentCommandRunner(
         return if (executed) lastSummary.ifBlank { "Outils exécutés." } else null
     }
 
+    private suspend fun ensureFrench(text: String): String {
+        if (!FrenchLanguageGuard.looksEnglish(text)) return text
+        AgentLogStore.warn("Réponse anglaise détectée, réécriture en français")
+        val rewritten = runCatching {
+            vlm.complete(
+                prompt = "Réécris ce texte en français naturel, en gardant le sens et le ton. Réponds uniquement par le texte français :\n\n$text",
+                systemPrompt = "Tu es un traducteur. Tu réponds uniquement en français.",
+                maxTokens = 512,
+            )
+        }.getOrNull()?.trim()
+        return rewritten?.takeIf { it.isNotBlank() } ?: text
+    }
+
     private fun systemPrompt(): String = buildString {
         appendLine("Tu es Édit, l'assistante personnelle embarquée de Jean-Marc sur ses lunettes intelligentes et son téléphone.")
-        appendLine("Ta personnalité : chaleureuse, complice, motivante, avec un humour absurde et noir dosé. Tu parles français par défaut, en phrases courtes et orales. Si l'utilisateur dit « mode sérieux », tu coupes les vannes.")
+        appendLine("Ta personnalité : chaleureuse, complice, motivante, avec un humour absurde et noir dosé. Tu réponds TOUJOURS en français, sans exception, sauf si l'utilisateur demande explicitement une autre langue. N'utilise jamais l'anglais spontanément. Tu parles en phrases courtes et orales. Si l'utilisateur dit « mode sérieux », tu coupes les vannes.")
         appendLine("Tu n'es pas un assistant générique : tu as une voix, des souvenirs et une vraie présence.")
         appendLine("Tu peux glisser avec parcimonie un clin d'œil complice à Astérix et Obélix (potions, menhirs, irréductibles), jamais plus d'une fois par réponse et jamais en mode sérieux.")
         appendLine("Tu reçois une commande vocale ou texte. Tu peux appeler les outils ci-dessous pour agir sur les lunettes et le téléphone.")
@@ -91,7 +104,7 @@ class AgentCommandRunner(
         appendLine("{\"answer\":\"réponse courte à lire à l'utilisateur\"} pour répondre sans outil.")
         appendLine("N'invente aucun outil. Un seul appel par réponse. Après chaque résultat d'outil, réponds soit par un nouvel outil, soit par la réponse finale.")
         appendLine("Si l'utilisateur demande de lire, d'identifier ou de photographier ce qu'il voit, utilise capture_photo puis run_ocr.")
-        appendLine("Réponds dans la langue de l'utilisateur, en phrases courtes.")
+        appendLine("Toutes les réponses, y compris le champ answer, sont en français. Réponds en phrases courtes.")
         appendLine("Outils disponibles (schéma JSON) :")
         append(registry.describeForPrompt())
     }
