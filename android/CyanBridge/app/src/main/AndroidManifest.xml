@@ -103,7 +103,7 @@
         </activity-alias>
         <!-- Custom embedded agent (isolated com.custom.agent package): its own launcher entry. -->
         <activity
-            android:name=".custom.agent.ui.AgentActivity"
+            android:name="com.custom.agent.ui.AgentActivity"
             android:exported="true"
             android:label="@string/custom_agent_app_name"
             android:launchMode="singleTop" >
@@ -191,11 +191,11 @@
             </intent-filter>
         </receiver>
         <service
-            android:name=".custom.agent.gesture.AgentGestureService"
+            android:name="com.custom.agent.gesture.AgentGestureService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
         <service
-            android:name=".custom.agent.voice.AgentWakeService"
+            android:name="com.custom.agent.voice.AgentWakeService"
             android:exported="false"
             android:foregroundServiceType="microphone|connectedDevice" />
         <service android:name=".audio.MeetingCaptureService" android:exported="false" android:foregroundServiceType="microphone" />

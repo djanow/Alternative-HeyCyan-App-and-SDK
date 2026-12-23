@@ -51,6 +51,12 @@
 # lambdas and service callbacks; keep it whole like the app package.
 -keep class com.custom.** { *; }
 
+# Vosk reaches JNA through JNI callbacks resolved by name (Native.fromNative); R8 must not
+# shrink those non-native callback methods even when no Java code references them.
+-keep class com.sun.jna.** { *; }
+-dontwarn java.awt.**
+-keep class org.vosk.** { *; }
+
 # Vendor glasses SDKs and native-backed libraries. Most ship no consumer ProGuard rules and use
 # reflection, JNI callbacks or obfuscated internals, so keep them whole.
 -keep class com.oudmon.** { *; }

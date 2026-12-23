@@ -995,14 +995,26 @@ private fun WakeWordTab(
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
+                if (wakePhrase.equals("hey cyan", ignoreCase = true)) {
+                    Text(
+                        "Ancien mot-clé par défaut : choisis « hey édit » puis Appliquer pour qu’Édit réponde à son nom.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         }
         Spacer(Modifier.height(8.dp))
         SwitchRow(
             "Écoute du wake word",
-            "Vosk hors-ligne dans un service de premier plan. Le mot-clé est reconnu sur le téléphone, puis la commande est transcrite et traitée.",
+            "Vosk hors-ligne dans un service de premier plan. Le mot-clé est reconnu via le micro du téléphone ou celui des lunettes si elles sont connectées, puis la commande est transcrite et traitée.",
             wakeEnabled,
             onWakeChange,
+        )
+        Text(
+            "Quand l’écoute est active avec les lunettes connectées, la diode bleue clignote et un petit bip se fait entendre : c’est le micro des lunettes, pas un crash.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         SectionTitle("Choisir un mot-clé")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

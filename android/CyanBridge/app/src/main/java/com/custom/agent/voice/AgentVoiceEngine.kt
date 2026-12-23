@@ -230,18 +230,18 @@ class AgentVoiceEngine(
     }
 
     private fun wakeGrammar(): String {
-        val phrase = normalize(wakePhrase()).ifBlank { "hey cyan" }
+        val phrase = normalize(wakePhrase()).ifBlank { "hey édit" }
         return JSONArray().put(phrase).put("[unk]").toString()
     }
 
     private fun isWakeWord(text: String): Boolean {
         val heard = normalize(text)
         if (heard.isBlank()) return false
-        val phrase = normalize(wakePhrase()).ifBlank { "hey cyan" }
+        val phrase = normalize(wakePhrase()).ifBlank { "hey édit" }
         if (heard.contains(phrase)) return true
         val distinctive = phrase.split(' ').filter { it.length >= 4 && it !in STOP_WORDS }
         if (distinctive.any { heard.contains(it) }) return true
-        val wakeAliases = listOf("cyan", "bridge", "assistant")
+        val wakeAliases = listOf("cyan", "bridge", "assistant", "edit", "et dit", "hey dit")
         return wakeAliases.any { heard.contains(it) }
     }
 
@@ -253,7 +253,10 @@ class AgentVoiceEngine(
             cleaned = regex.replace(cleaned, "")
         }
         val normalized = cleaned.lowercase(Locale.ROOT)
-        val leading = listOf("et cyan", "hey cyan", "ok cyan", "cyan bridge", "cyan", "bridge", "assistant")
+        val leading = listOf(
+            "et cyan", "hey cyan", "ok cyan", "cyan bridge", "cyan", "bridge", "assistant",
+            "hey édit", "hey edit", "et dit", "hé dit", "édit", "edit",
+        )
         for (prefix in leading) {
             if (normalized.startsWith(prefix)) {
                 cleaned = cleaned.substring(prefix.length).trimStart(' ', ',', '.', ';', ':', '!', '?')
@@ -265,7 +268,13 @@ class AgentVoiceEngine(
 
     private fun normalize(value: String): String = value
         .lowercase(Locale.ROOT)
-        .replace(Regex("[^a-z0-9àâäéèêëîïôöùûüç ]"), " ")
+        .replace('à', 'a').replace('â', 'a').replace('ä', 'a')
+        .replace('é', 'e').replace('è', 'e').replace('ê', 'e').replace('ë', 'e')
+        .replace('î', 'i').replace('ï', 'i')
+        .replace('ô', 'o').replace('ö', 'o')
+        .replace('ù', 'u').replace('û', 'u').replace('ü', 'u')
+        .replace('ç', 'c')
+        .replace(Regex("[^a-z0-9 ]"), " ")
         .replace(Regex("\\s+"), " ")
         .trim()
 
