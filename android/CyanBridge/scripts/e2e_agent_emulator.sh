@@ -131,6 +131,13 @@ sleep 8
 pass "Brief du jour generated"
 no_crash "Brief"
 
+# Camera safety controls: visible state and stop-all action.
+tap_text "Contrôles"
+sleep 2
+assert_text "Caméra inactive"
+assert_text "Tout couper (caméra)"
+no_crash "Camera controls"
+
 # Plugins screen and its bridge buttons.
 "$ADB" shell am start -n "$PKG/com.fersaiyan.cyanbridge.MainActivity" \
     -a com.fersaiyan.cyanbridge.nav.OPEN_COMMUNITY_PLUGINS \

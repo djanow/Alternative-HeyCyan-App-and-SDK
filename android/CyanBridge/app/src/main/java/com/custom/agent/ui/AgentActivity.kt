@@ -323,6 +323,16 @@ private fun AgentScreen() {
         }
     }
 
+    fun stopAllCamera() {
+        prefs.setGestureEnabled(false)
+        prefs.setFaceMemoryEnabled(false)
+        prefs.setSceneMemoryEnabled(false)
+        pendingGesture = false
+        context.startService(
+            Intent(context, AgentGestureService::class.java).setAction(AgentGestureService.ACTION_STOP),
+        )
+    }
+
     fun startJournal() {
         val missing = permissions.filter {
             ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
@@ -581,6 +591,9 @@ private fun AgentScreen() {
                         },
                         gestureEnabled = gestureEnabled,
                         onGestureChange = { enabled -> if (enabled) startGestures() else stopGestures() },
+                        gestureRunning = gestureRunning,
+                        gestureMessage = gestureMessage,
+                        onStopCamera = { stopAllCamera() },
                         faceMemoryEnabled = faceMemoryEnabled,
                         onFaceMemoryChange = { enabled -> if (enabled) startFaceMemory() else stopFaceMemory() },
                         sceneMemoryEnabled = sceneMemoryEnabled,
@@ -1062,6 +1075,9 @@ private fun ControlsTab(
     onSummarizeDay: () -> Unit,
     gestureEnabled: Boolean,
     onGestureChange: (Boolean) -> Unit,
+    gestureRunning: Boolean,
+    gestureMessage: String,
+    onStopCamera: () -> Unit,
     faceMemoryEnabled: Boolean,
     onFaceMemoryChange: (Boolean) -> Unit,
     sceneMemoryEnabled: Boolean,
@@ -1086,6 +1102,34 @@ private fun ControlsTab(
     onRequestCalendar: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
+        SectionTitle("Caméra & micro")
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp)) {
+                Text(
+                    if (gestureRunning) "Caméra active — diode bleue allumée" else "Caméra inactive",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (gestureRunning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    if (gestureRunning) gestureMessage else "Aucun flux caméra des lunettes.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = onStopCamera,
+                    enabled = gestureEnabled || faceMemoryEnabled || sceneMemoryEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Tout couper (caméra)")
+                }
+            }
+        }
+        Text(
+            "Gestes, mémoire des personnes et mémoire des scènes gardent le flux caméra ouvert : c’est la diode bleue. La mémoire des scènes prend aussi une photo toutes les 60 s. Ce bouton coupe les trois.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
         SectionTitle("Réactivité")
         SwitchRow(
             "Journal de journée",
@@ -1100,19 +1144,19 @@ private fun ControlsTab(
         )
         SwitchRow(
             "Gestes des mains (caméra lunettes)",
-            "Paume ouverte = dicter, pincement = valider, poing = annuler, balayage gauche = statut, droite = lire la scène. Lunettes HeyCyan sélectionnées.",
+            "Paume ouverte = dicter, pincement = valider, poing = annuler, balayage gauche = statut, droite = lire la scène. Garde la caméra ouverte (diode bleue) tant que c’est allumé.",
             gestureEnabled,
             onGestureChange,
         )
         SwitchRow(
             "Mémoire des personnes (visages)",
-            "Enrôlement local automatique des visages ; résumé par personne, oubli après 30 jours si la personne n’est pas nommée. Aucune image ne quitte le téléphone.",
+            "Enrôlement local automatique des visages ; résumé par personne, oubli après 30 jours si la personne n’est pas nommée. Aucune image ne quitte le téléphone. Garde la caméra ouverte tant que c’est allumé.",
             faceMemoryEnabled,
             onFaceMemoryChange,
         )
         SwitchRow(
             "Mémoire des scènes (VLM)",
-            "Toutes les 60 s, une image est décrite par le VLM (local ou PC) et enregistrée comme souvenir « SCENE » avec l’image. Nécessite un VLM configuré.",
+            "Toutes les 60 s, une image est prise par les lunettes, décrite par le VLM (local ou PC) et enregistrée comme souvenir « SCENE » avec l’image. Garde la caméra ouverte et nécessite un VLM configuré.",
             sceneMemoryEnabled,
             onSceneMemoryChange,
         )
