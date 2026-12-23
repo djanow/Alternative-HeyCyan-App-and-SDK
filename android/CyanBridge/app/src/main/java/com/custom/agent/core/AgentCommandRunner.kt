@@ -168,7 +168,13 @@ class AgentCommandRunner(
                 val photo = registry.execute("capture_photo", JsonObject())
                 if (!photo.ok) "Impossible de prendre la photo : ${photo.payload}" else "Photo prise, OCR non disponible."
             }
-            else -> "Aucun VLM local chargé. Configurez un modèle dans l'onglet Modèles."
+            else -> when {
+                prefs.useRemoteVlm.value ->
+                    "Le cerveau PC n'a pas répondu. Vérifie le PC et Tailscale, ou charge un modèle local dans Modèles."
+                prefs.editBackendEnabled.value ->
+                    "Aucun cerveau actif. Touche « Activer le cerveau PC » sur Accueil, ou charge un modèle local dans Modèles."
+                else -> "Aucun VLM local chargé. Configure un modèle dans l'onglet Modèles."
+            }
         }
     }
 

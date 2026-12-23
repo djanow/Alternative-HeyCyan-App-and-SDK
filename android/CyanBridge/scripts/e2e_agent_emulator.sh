@@ -130,6 +130,11 @@ sleep 8
 "$ADB" logcat -d -t 1000 | grep -q '\[BRIEF\]' || fail "Brief did not run"
 pass "Brief du jour generated"
 no_crash "Brief"
+# The PC-brain action sits below the fold on Accueil.
+"$ADB" shell input swipe 540 1800 540 700 300
+sleep 2
+assert_text "Activer le cerveau PC"
+assert_text "Cerveau : aucun — activez le PC"
 
 # Camera safety controls: visible state and stop-all action.
 tap_text "Contrôles"

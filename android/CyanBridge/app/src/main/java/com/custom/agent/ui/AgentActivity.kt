@@ -323,6 +323,14 @@ private fun AgentScreen() {
         }
     }
 
+    fun activatePcBrain() {
+        prefs.setUseRemoteVlm(true)
+        prefs.setRemoteBaseUrl(editBackendUrl.trimEnd('/') + "/v1")
+        prefs.setRemoteModel("edit")
+        prefs.setRemoteApiKey(editBackendToken)
+        AgentLogStore.info("Cerveau PC activé comme VLM distant")
+    }
+
     fun stopAllCamera() {
         prefs.setGestureEnabled(false)
         prefs.setFaceMemoryEnabled(false)
@@ -486,7 +494,18 @@ private fun AgentScreen() {
         topBar = { TopAppBar(title = { Text("Édit") }) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            AgentStatusCard(deviceStatus, vlmStatus.state, vlmStatus.modelName, serviceRunning, serviceMessage, gestureRunning, gestureMessage)
+            AgentStatusCard(
+                deviceStatus,
+                vlmStatus.state,
+                vlmStatus.modelName,
+                serviceRunning,
+                serviceMessage,
+                gestureRunning,
+                gestureMessage,
+                useRemote = useRemote,
+                backendOnline = backendOnline,
+                backendEnabled = editBackendEnabled,
+            )
             ScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 16.dp) {
                 listOf("Accueil", "Mot-clé", "Contrôles", "Modèles", "Historique", "Debug").forEachIndexed { index, title ->
                     Tab(selected = selectedTab == index, onClick = { selectedTab = index }, text = { Text(title) })
@@ -516,6 +535,7 @@ private fun AgentScreen() {
                         backendEnabled = editBackendEnabled,
                         vlmState = vlmStatus.state,
                         useRemote = useRemote,
+                        onUsePcBrain = { activatePcBrain() },
                         localPath = localPath,
                     )
                     1 -> WakeWordTab(
@@ -630,13 +650,7 @@ private fun AgentScreen() {
                         onRequestCalendar = {
                             calendarLauncher.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
                         },
-                        onUsePcBrain = {
-                            prefs.setUseRemoteVlm(true)
-                            prefs.setRemoteBaseUrl(editBackendUrl.trimEnd('/') + "/v1")
-                            prefs.setRemoteModel("edit")
-                            prefs.setRemoteApiKey(editBackendToken)
-                            AgentLogStore.info("Cerveau PC activé comme VLM distant")
-                        },
+                        onUsePcBrain = { activatePcBrain() },
                     )
                     3 -> ModelsTab(
                         localPath = localPath,
@@ -775,6 +789,9 @@ private fun AgentStatusCard(
     serviceMessage: String,
     gestureRunning: Boolean,
     gestureMessage: String,
+    useRemote: Boolean,
+    backendOnline: Boolean?,
+    backendEnabled: Boolean,
 ) {
     val connected = status.get("ble_connected")?.asBoolean == true
     val glassesBattery = status.get("glasses_battery_percent")?.takeIf { !it.isJsonNull }?.asInt
@@ -783,8 +800,17 @@ private fun AgentStatusCard(
     val selected = status.get("selected_glasses")?.takeIf { it.isJsonPrimitive }?.asString ?: "?"
     Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Column(Modifier.padding(12.dp)) {
+            val brain = when {
+                useRemote && backendOnline == true -> "PC (edit)"
+                useRemote && backendOnline == false -> "PC hors ligne"
+                useRemote -> "PC (vérification…)"
+                vlmState == VlmState.READY -> "local (${modelName ?: "modèle"})"
+                vlmState == VlmState.LOADING -> "local en chargement"
+                backendEnabled -> "aucun — activez le PC"
+                else -> "aucun"
+            }
             Text(
-                "VLM : ${modelLabel(vlmState, modelName)}  •  Service : ${if (serviceRunning) "actif" else "arrêté"}",
+                "Cerveau : $brain  •  Service : ${if (serviceRunning) "actif" else "arrêté"}",
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -835,6 +861,7 @@ private fun DashboardTab(
     backendEnabled: Boolean,
     vlmState: VlmState,
     useRemote: Boolean,
+    onUsePcBrain: () -> Unit,
     localPath: String,
 ) {
     val glassesConnected = glassesStatus.get("ble_connected")?.asBoolean == true
@@ -920,6 +947,16 @@ private fun DashboardTab(
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onOpenSettings, modifier = Modifier.weight(1f)) { Text("Réglages") }
+        }
+        if (!useRemote) {
+            Button(onClick = onUsePcBrain, modifier = Modifier.fillMaxWidth()) {
+                Text("Activer le cerveau PC")
+            }
+            Text(
+                "Le backend PC fournit le LLM et la mémoire longue ; sans lui, Édit reste en mode déterministe.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         SwitchRow(
             "Journal de journée",
