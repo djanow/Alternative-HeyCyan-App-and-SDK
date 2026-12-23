@@ -126,6 +126,7 @@ private fun AgentScreen() {
     val logs by AgentLogStore.entries.collectAsState()
 
     var selectedTab by remember { mutableStateOf(1) }
+    var briefBusy by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
     var pendingDictation by remember { mutableStateOf(false) }
     var pendingJournal by remember { mutableStateOf(false) }
@@ -387,6 +388,23 @@ private fun AgentScreen() {
         }
     }
 
+    fun generateBrief() {
+        if (briefBusy) return
+        scope.launch {
+            briefBusy = true
+            val brief = runCatching { core.dailyBrief.generate() }
+                .getOrElse { error ->
+                    AgentLogStore.error("Brief du jour impossible", error)
+                    "Je n'ai pas réussi à préparer le brief."
+                }
+            AgentLogStore.add("BRIEF", brief)
+            if (core.prefs.autoSpeakEnabled.value) {
+                runCatching { core.speaker.speak(brief, core.prefs.ttsLanguage.value) }
+            }
+            briefBusy = false
+        }
+    }
+
     fun startDictation() {
         val missing = permissions.filter {
             ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
@@ -478,6 +496,8 @@ private fun AgentScreen() {
                         onTalk = { startAsk() },
                         onDictate = { startDictation() },
                         onSummarizeDay = { summarizeDay() },
+                        briefBusy = briefBusy,
+                        onBrief = { generateBrief() },
                         onOpenHistory = { selectedTab = 4 },
                         onOpenSettings = { selectedTab = 2 },
                         notes = notes,
@@ -792,6 +812,8 @@ private fun DashboardTab(
     onTalk: () -> Unit,
     onDictate: () -> Unit,
     onSummarizeDay: () -> Unit,
+    briefBusy: Boolean,
+    onBrief: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
     notes: List<com.custom.agent.storage.AgentNoteEntity>,
@@ -875,10 +897,15 @@ private fun DashboardTab(
         SectionTitle("Actions rapides")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onDictate, modifier = Modifier.weight(1f)) { Text("Dicter une note") }
-            OutlinedButton(onClick = onSummarizeDay, modifier = Modifier.weight(1f)) { Text("Résumer la journée") }
+            Button(onClick = onBrief, enabled = !briefBusy, modifier = Modifier.weight(1f)) {
+                Text(if (briefBusy) "Brief…" else "Brief du jour")
+            }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onSummarizeDay, modifier = Modifier.weight(1f)) { Text("Résumer la journée") }
             OutlinedButton(onClick = onOpenHistory, modifier = Modifier.weight(1f)) { Text("Historique") }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onOpenSettings, modifier = Modifier.weight(1f)) { Text("Réglages") }
         }
         SwitchRow(
