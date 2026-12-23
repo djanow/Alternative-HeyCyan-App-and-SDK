@@ -133,11 +133,14 @@ assert_text "Gérer les lunettes (CyanBridge)"
 tap_text "Accueil"
 sleep 2
 tap_text "Brief du jour"
-# With the PC brain enabled, an unreachable PC can delay the brief by the remote timeout.
-sleep 45
-"$ADB" logcat -d -t 1000 | grep -q '\[BRIEF\]' || fail "Brief did not run"
+# With the PC brain enabled, a cold 7B model or an unreachable PC can delay the brief.
+sleep 90
+"$ADB" logcat -d -t 3000 | grep -q '\[BRIEF\]' || fail "Brief did not run"
 pass "Brief du jour generated"
 no_crash "Brief"
+"$ADB" shell input swipe 540 1800 540 700 300
+sleep 2
+assert_text "Synchroniser la mémoire PC"
 # The PC brain is enabled by the one-time fork configuration; no manual switch is needed.
 
 # Camera safety controls: visible state and stop-all action.

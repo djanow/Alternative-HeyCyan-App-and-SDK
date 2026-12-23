@@ -31,7 +31,7 @@ class AgentCore private constructor(context: Context) {
     val autoOcr = AgentAutoOcr(appContext, prefs, repository, ocrEngine)
     val tools = AgentTools(appContext, prefs, repository, autoOcr, speaker)
     val registry = AgentToolRegistry(tools)
-    val runner = AgentCommandRunner(prefs, vlm, registry, editBackend)
+    val runner = AgentCommandRunner(prefs, vlm, registry, editBackend, repository)
     val dailyBrief = AgentDailyBrief(registry, vlm, repository, prefs)
 
     companion object {

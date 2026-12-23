@@ -1,6 +1,7 @@
 package com.custom.agent.core
 
 import com.custom.agent.backend.EditBackendClient
+import com.custom.agent.storage.AgentRepository
 import com.custom.agent.vision.AgentVlmManager
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -16,6 +17,7 @@ class AgentCommandRunner(
     private val vlm: AgentVlmManager,
     private val registry: AgentToolRegistry,
     private val backend: EditBackendClient,
+    private val repository: AgentRepository,
 ) {
     private val history = ArrayDeque<Pair<String, String>>()
 
@@ -30,8 +32,13 @@ class AgentCommandRunner(
     }
 
     private suspend fun respond(clean: String): String {
-        val memories = if (backend.isEnabled()) backend.search(clean, topK = 4) else emptyList()
-        if (memories.isNotEmpty()) AgentLogStore.info("Mémoire PC : ${memories.size} souvenir(s) pertinent(s)")
+        val remote = if (backend.isEnabled()) backend.search(clean, topK = 4) else emptyList()
+        val memories = remote.ifEmpty { repository.searchCachedMemories(clean, 4) }
+        if (remote.isNotEmpty()) {
+            AgentLogStore.info("Mémoire PC : ${remote.size} souvenir(s) pertinent(s)")
+        } else if (memories.isNotEmpty()) {
+            AgentLogStore.info("Mémoire locale (cache PC) : ${memories.size} souvenir(s)")
+        }
         if (vlm.available()) {
             runWithModel(clean, memories)?.let { return it }
         } else {

@@ -128,6 +128,8 @@ private fun AgentScreen() {
 
     var selectedTab by remember { mutableStateOf(1) }
     var briefBusy by remember { mutableStateOf(false) }
+    var memorySyncBusy by remember { mutableStateOf(false) }
+    var cachedMemories by remember { mutableStateOf(0) }
     var importing by remember { mutableStateOf(false) }
     var pendingDictation by remember { mutableStateOf(false) }
     var pendingJournal by remember { mutableStateOf(false) }
@@ -419,6 +421,19 @@ private fun AgentScreen() {
         }
     }
 
+    fun syncMemory() {
+        if (memorySyncBusy) return
+        scope.launch {
+            memorySyncBusy = true
+            val synced = runCatching { core.repository.syncMemoryCache() }.getOrDefault(0)
+            cachedMemories = withContext(Dispatchers.IO) {
+                runCatching { core.repository.memoryCacheCount() }.getOrDefault(0)
+            }
+            AgentLogStore.info("Mémoire PC synchronisée : $synced éléments (cache total $cachedMemories)")
+            memorySyncBusy = false
+        }
+    }
+
     fun generateBrief() {
         if (briefBusy) return
         scope.launch {
@@ -493,6 +508,14 @@ private fun AgentScreen() {
         }
     }
     LaunchedEffect(Unit) {
+        cachedMemories = withContext(Dispatchers.IO) {
+            runCatching { core.repository.memoryCacheCount() }.getOrDefault(0)
+        }
+    }
+    LaunchedEffect(backendOnline) {
+        if (backendOnline == true) syncMemory()
+    }
+    LaunchedEffect(Unit) {
         if (prefs.wakeWordEnabled.value && serviceRunning.not() &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         ) {
@@ -540,6 +563,9 @@ private fun AgentScreen() {
                         onSummarizeDay = { summarizeDay() },
                         briefBusy = briefBusy,
                         onBrief = { generateBrief() },
+                        memorySyncBusy = memorySyncBusy,
+                        cachedMemories = cachedMemories,
+                        onSyncMemory = { syncMemory() },
                         onOpenHistory = { selectedTab = 5 },
                         onOpenSettings = { selectedTab = 3 },
                         notes = notes,
@@ -882,6 +908,9 @@ private fun DashboardTab(
     onSummarizeDay: () -> Unit,
     briefBusy: Boolean,
     onBrief: () -> Unit,
+    memorySyncBusy: Boolean,
+    cachedMemories: Int,
+    onSyncMemory: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
     notes: List<com.custom.agent.storage.AgentNoteEntity>,
@@ -961,7 +990,12 @@ private fun DashboardTab(
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MiniStatusCard("Téléphone", "${phoneBattery?.let { "$it %" } ?: "—"}", "RAM libre ${freeRam?.let { "$it Mo" } ?: "?"}", Modifier.weight(1f))
-            MiniStatusCard("Mémoire", "${notes.size} souvenir${if (notes.size > 1) "s" else ""}", "notes, OCR, journal", Modifier.weight(1f))
+            MiniStatusCard(
+                "Mémoire",
+                "${notes.size} souvenir${if (notes.size > 1) "s" else ""}",
+                "cache PC $cachedMemories élément${if (cachedMemories > 1) "s" else ""}",
+                Modifier.weight(1f),
+            )
         }
         SectionTitle("Actions rapides")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -987,6 +1021,20 @@ private fun DashboardTab(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = onSyncMemory,
+                enabled = !memorySyncBusy,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(if (memorySyncBusy) "Synchronisation…" else "Synchroniser la mémoire PC")
+            }
+        }
+        Text(
+            "Copie les souvenirs du PC sur le téléphone pour les retrouver quand le PC est hors ligne.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         SwitchRow(
             "Journal de journée",
             "Transcrit tout ce qui est dit et garde le wake word actif.",

@@ -114,6 +114,33 @@ class AgentRepository(
 
     suspend fun recentNotes(limit: Int = 5): List<AgentNoteEntity> = dao.recentNotes(limit.coerceIn(1, 20))
 
+    suspend fun syncMemoryCache(limit: Int = 500): Int {
+        val items = backend?.exportMemories(0.0, limit).orEmpty()
+        val entities = items.mapNotNull { item ->
+            val id = item.get("id")?.takeIf { it.isJsonPrimitive }?.asString ?: return@mapNotNull null
+            val text = item.get("text")?.takeIf { it.isJsonPrimitive }?.asString?.trim().orEmpty()
+            if (text.isBlank()) return@mapNotNull null
+            AgentMemoryEntity(
+                id = id,
+                text = text,
+                kind = item.get("kind")?.takeIf { it.isJsonPrimitive }?.asString,
+                source = item.get("source")?.takeIf { it.isJsonPrimitive }?.asString,
+                updatedAt = ((item.get("updated_at")?.takeIf { it.isJsonPrimitive }?.asDouble ?: 0.0) * 1000).toLong(),
+                createdAt = ((item.get("created_at")?.takeIf { it.isJsonPrimitive }?.asDouble ?: 0.0) * 1000).toLong(),
+                metadataJson = item.get("metadata")?.toString(),
+            )
+        }
+        if (entities.isNotEmpty()) dao.insertMemories(entities)
+        return entities.size
+    }
+
+    suspend fun searchCachedMemories(query: String, limit: Int = 4): List<String> {
+        if (query.isBlank()) return emptyList()
+        return dao.searchMemories(query.trim().take(200), limit.coerceIn(1, 10)).map { it.text }
+    }
+
+    suspend fun memoryCacheCount(): Int = dao.memoryCount()
+
     suspend fun saveBrief(text: String, date: String): Long {
         val id = dao.insertNote(
             AgentNoteEntity(
