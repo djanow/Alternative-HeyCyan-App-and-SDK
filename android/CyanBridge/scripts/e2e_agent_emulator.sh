@@ -85,6 +85,7 @@ pass "Édit activity starts"
 no_crash "launch"
 assert_text "Mot-clé de réveil d’Édit"
 assert_text "Mot-clé actuel : « hey édit »"
+assert_text "Cerveau : PC"
 
 # Wake switch is the clickable control on the right of the "Écoute du wake word" row.
 dump_ui
@@ -126,15 +127,12 @@ no_crash "wake"
 tap_text "Accueil"
 sleep 2
 tap_text "Brief du jour"
-sleep 8
+# With the PC brain enabled, an unreachable PC can delay the brief by the remote timeout.
+sleep 45
 "$ADB" logcat -d -t 1000 | grep -q '\[BRIEF\]' || fail "Brief did not run"
 pass "Brief du jour generated"
 no_crash "Brief"
-# The PC-brain action sits below the fold on Accueil.
-"$ADB" shell input swipe 540 1800 540 700 300
-sleep 2
-assert_text "Activer le cerveau PC"
-assert_text "Cerveau : aucun — activez le PC"
+# The PC brain is enabled by the one-time fork configuration; no manual switch is needed.
 
 # Camera safety controls: visible state and stop-all action.
 tap_text "Contrôles"

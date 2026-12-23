@@ -12,6 +12,10 @@ class AgentPrefs(context: Context) {
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
 
+    init {
+        configureForkDefaults()
+    }
+
     val wakeWordEnabled = MutableStateFlow(prefs.getBoolean(KEY_WAKE_WORD, false))
     val autoOcrEnabled = MutableStateFlow(prefs.getBoolean(KEY_AUTO_OCR, true))
     val transcriptionEnabled = MutableStateFlow(prefs.getBoolean(KEY_TRANSCRIPTION, true))
@@ -24,11 +28,11 @@ class AgentPrefs(context: Context) {
     val wakePhrase = MutableStateFlow(prefs.getString(KEY_WAKE_PHRASE, "hey édit") ?: "hey édit")
     val ttsLanguage = MutableStateFlow(prefs.getString(KEY_TTS_LANGUAGE, "fr") ?: "fr")
 
-    val useRemoteVlm = MutableStateFlow(prefs.getBoolean(KEY_USE_REMOTE_VLM, false))
+    val useRemoteVlm = MutableStateFlow(prefs.getBoolean(KEY_USE_REMOTE_VLM, true))
     val localModelPath = MutableStateFlow(prefs.getString(KEY_LOCAL_MODEL_PATH, "") ?: "")
-    val remoteBaseUrl = MutableStateFlow(prefs.getString(KEY_REMOTE_BASE_URL, "http://10.0.2.2:11434/v1") ?: "")
+    val remoteBaseUrl = MutableStateFlow(prefs.getString(KEY_REMOTE_BASE_URL, "$DEFAULT_BACKEND_URL/v1") ?: "$DEFAULT_BACKEND_URL/v1")
     val remoteApiKey = MutableStateFlow(prefs.getString(KEY_REMOTE_API_KEY, "") ?: "")
-    val remoteModel = MutableStateFlow(prefs.getString(KEY_REMOTE_MODEL, "qwen2.5-vl") ?: "qwen2.5-vl")
+    val remoteModel = MutableStateFlow(prefs.getString(KEY_REMOTE_MODEL, "edit") ?: "edit")
 
     val editBackendEnabled = MutableStateFlow(prefs.getBoolean(KEY_EDIT_BACKEND_ENABLED, true))
     val editBackendUrl = MutableStateFlow(
@@ -66,6 +70,26 @@ class AgentPrefs(context: Context) {
         idleUnloadSeconds.value = seconds
     }
 
+    /** One-time configuration for this personal fork: use the PC backend out of the box. */
+    private fun configureForkDefaults() {
+        if (prefs.contains(KEY_CONFIG_VERSION)) return
+        val editor = prefs.edit()
+        editor.putBoolean(KEY_USE_REMOTE_VLM, true)
+        val currentBase = prefs.getString(KEY_REMOTE_BASE_URL, null)
+        if (currentBase.isNullOrBlank() || currentBase == "http://10.0.2.2:11434/v1") {
+            editor.putString(KEY_REMOTE_BASE_URL, "$DEFAULT_BACKEND_URL/v1")
+        }
+        val currentModel = prefs.getString(KEY_REMOTE_MODEL, null)
+        if (currentModel.isNullOrBlank() || currentModel == "qwen2.5-vl") {
+            editor.putString(KEY_REMOTE_MODEL, "edit")
+        }
+        if (!prefs.contains(KEY_EDIT_BACKEND_URL)) {
+            editor.putString(KEY_EDIT_BACKEND_URL, DEFAULT_BACKEND_URL)
+        }
+        editor.putInt(KEY_CONFIG_VERSION, 1)
+        editor.apply()
+    }
+
     private fun putBoolean(key: String, value: Boolean, flow: MutableStateFlow<Boolean>) {
         prefs.edit().putBoolean(key, value).apply()
         flow.value = value
@@ -99,5 +123,7 @@ class AgentPrefs(context: Context) {
         const val KEY_WEBHOOK_URL = "webhook_url"
         const val KEY_WEBHOOK_TOKEN = "webhook_token"
         const val KEY_IDLE_UNLOAD_SECONDS = "idle_unload_seconds"
+        const val KEY_CONFIG_VERSION = "fork_config_version"
+        const val DEFAULT_BACKEND_URL = "http://100.111.33.89:8787"
     }
 }
