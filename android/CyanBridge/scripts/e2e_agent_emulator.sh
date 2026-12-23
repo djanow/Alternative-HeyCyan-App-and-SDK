@@ -123,6 +123,12 @@ if unzip -Z1 "$APK" | grep -q 'lib/x86_64/libvosk.so'; then
 fi
 no_crash "wake"
 
+# Lunettes tab (no glasses on the emulator, so it must show the disconnected state).
+tap_text "Lunettes"
+sleep 2
+assert_text "Déconnectées"
+assert_text "Gérer les lunettes (CyanBridge)"
+
 # Brief du jour from Accueil.
 tap_text "Accueil"
 sleep 2

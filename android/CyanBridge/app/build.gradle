@@ -149,8 +149,8 @@ android {
         // Meta DAT declares minSdk 29.
         minSdk = 29
         targetSdk = 36
-        versionCode = 4324
-        versionName = "2.6.1-edit.20261223.24-autoconfig"
+        versionCode = 4325
+        versionName = "2.6.1-edit.20261223.25-lunettes"
         if (testAbi != null && !testAbi.trim().isEmpty()) {
             ndk.abiFilters.add(testAbi.trim())
         }

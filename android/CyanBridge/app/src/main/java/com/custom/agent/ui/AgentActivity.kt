@@ -65,6 +65,7 @@ import com.custom.agent.voice.AgentServiceStatus
 import com.custom.agent.voice.AgentWakeService
 import com.custom.agent.voice.AgentWakeWordEnroller
 import com.custom.agent.vision.VlmState
+import com.fersaiyan.cyanbridge.MainActivity
 import com.fersaiyan.cyanbridge.ui.theme.CyanBridgeTheme
 import com.google.gson.JsonObject
 import kotlinx.coroutines.Dispatchers
@@ -323,6 +324,18 @@ private fun AgentScreen() {
         }
     }
 
+    fun testVoice() {
+        scope.launch {
+            val ok = runCatching {
+                core.speaker.speak(
+                    "Bonjour, je suis Édit. Tu m'entends dans les lunettes ?",
+                    prefs.ttsLanguage.value,
+                )
+            }.getOrDefault(false)
+            AgentLogStore.info(if (ok) "Test voix envoyé" else "Test voix non confirmé")
+        }
+    }
+
     fun activatePcBrain() {
         prefs.setUseRemoteVlm(true)
         prefs.setRemoteBaseUrl(editBackendUrl.trimEnd('/') + "/v1")
@@ -507,7 +520,7 @@ private fun AgentScreen() {
                 backendEnabled = editBackendEnabled,
             )
             ScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 16.dp) {
-                listOf("Accueil", "Mot-clé", "Contrôles", "Modèles", "Historique", "Debug").forEachIndexed { index, title ->
+                listOf("Accueil", "Mot-clé", "Lunettes", "Contrôles", "Modèles", "Historique", "Debug").forEachIndexed { index, title ->
                     Tab(selected = selectedTab == index, onClick = { selectedTab = index }, text = { Text(title) })
                 }
             }
@@ -527,8 +540,8 @@ private fun AgentScreen() {
                         onSummarizeDay = { summarizeDay() },
                         briefBusy = briefBusy,
                         onBrief = { generateBrief() },
-                        onOpenHistory = { selectedTab = 4 },
-                        onOpenSettings = { selectedTab = 2 },
+                        onOpenHistory = { selectedTab = 5 },
+                        onOpenSettings = { selectedTab = 3 },
                         notes = notes,
                         glassesStatus = deviceStatus,
                         backendOnline = backendOnline,
@@ -565,19 +578,27 @@ private fun AgentScreen() {
                             }
                         },
                         onRecordWakeWord = { openWakeWordEnrollment() },
-                        onTestVoice = {
-                            scope.launch {
-                                val ok = runCatching {
-                                    core.speaker.speak(
-                                        "Bonjour, je suis Édit. Tu m'entends dans les lunettes ?",
-                                        prefs.ttsLanguage.value,
-                                    )
-                                }.getOrDefault(false)
-                                AgentLogStore.info(if (ok) "Test voix envoyé" else "Test voix non confirmé")
-                            }
-                        },
+                        onTestVoice = { testVoice() },
                     )
-                    2 -> ControlsTab(
+                    2 -> GlassesTab(
+                        glassesStatus = deviceStatus,
+                        wakeEnabled = wakeEnabled,
+                        wakePhrase = wakePhrase,
+                        serviceRunning = serviceRunning,
+                        serviceMessage = serviceMessage,
+                        gestureRunning = gestureRunning,
+                        gestureMessage = gestureMessage,
+                        vlmState = vlmStatus.state,
+                        modelName = vlmStatus.modelName,
+                        useRemote = useRemote,
+                        backendOnline = backendOnline,
+                        backendEnabled = editBackendEnabled,
+                        cameraRequested = gestureEnabled || faceMemoryEnabled || sceneMemoryEnabled,
+                        onTestVoice = { testVoice() },
+                        onStopCamera = { stopAllCamera() },
+                        onOpenCyanBridge = { context.startActivity(Intent(context, MainActivity::class.java)) },
+                    )
+                    3 -> ControlsTab(
                         autoOcrEnabled = autoOcrEnabled,
                         onAutoOcrChange = prefs::setAutoOcrEnabled,
                         transcriptionEnabled = transcriptionEnabled,
@@ -652,7 +673,7 @@ private fun AgentScreen() {
                         },
                         onUsePcBrain = { activatePcBrain() },
                     )
-                    3 -> ModelsTab(
+                    4 -> ModelsTab(
                         localPath = localPath,
                         importing = importing,
                         vlmState = vlmStatus.state,
@@ -671,7 +692,7 @@ private fun AgentScreen() {
                         onLoadModel = { scope.launch { core.vlm.loadLocal() } },
                         onUnloadModel = { scope.launch { core.vlm.unloadLocal() } },
                     )
-                    4 -> HistoryTab(notes = notes, ocrRows = ocrRows)
+                    5 -> HistoryTab(notes = notes, ocrRows = ocrRows)
                     else -> DebugTab(
                         logs = logs,
                         onRunCommand = { command, onDone ->
@@ -800,15 +821,7 @@ private fun AgentStatusCard(
     val selected = status.get("selected_glasses")?.takeIf { it.isJsonPrimitive }?.asString ?: "?"
     Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Column(Modifier.padding(12.dp)) {
-            val brain = when {
-                useRemote && backendOnline == true -> "PC (edit)"
-                useRemote && backendOnline == false -> "PC hors ligne"
-                useRemote -> "PC (vérification…)"
-                vlmState == VlmState.READY -> "local (${modelName ?: "modèle"})"
-                vlmState == VlmState.LOADING -> "local en chargement"
-                backendEnabled -> "aucun — activez le PC"
-                else -> "aucun"
-            }
+            val brain = brainLabel(useRemote, backendOnline, vlmState, modelName, backendEnabled)
             Text(
                 "Cerveau : $brain  •  Service : ${if (serviceRunning) "actif" else "arrêté"}",
                 style = MaterialTheme.typography.bodyMedium,
@@ -829,6 +842,22 @@ private fun AgentStatusCard(
             }
         }
     }
+}
+
+private fun brainLabel(
+    useRemote: Boolean,
+    backendOnline: Boolean?,
+    vlmState: VlmState,
+    modelName: String?,
+    backendEnabled: Boolean,
+): String = when {
+    useRemote && backendOnline == true -> "PC (edit)"
+    useRemote && backendOnline == false -> "PC hors ligne"
+    useRemote -> "PC (vérification…)"
+    vlmState == VlmState.READY -> "local (${modelName ?: "modèle"})"
+    vlmState == VlmState.LOADING -> "local en chargement"
+    backendEnabled -> "aucun — activez le PC"
+    else -> "aucun"
 }
 
 private fun modelLabel(state: VlmState, modelName: String?): String = when (state) {
@@ -1096,6 +1125,116 @@ private fun WakeWordTab(
             style = MaterialTheme.typography.bodySmall,
         )
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun GlassesTab(
+    glassesStatus: JsonObject,
+    wakeEnabled: Boolean,
+    wakePhrase: String,
+    serviceRunning: Boolean,
+    serviceMessage: String,
+    gestureRunning: Boolean,
+    gestureMessage: String,
+    vlmState: VlmState,
+    modelName: String?,
+    useRemote: Boolean,
+    backendOnline: Boolean?,
+    backendEnabled: Boolean,
+    cameraRequested: Boolean,
+    onTestVoice: () -> Unit,
+    onStopCamera: () -> Unit,
+    onOpenCyanBridge: () -> Unit,
+) {
+    val connected = glassesStatus.get("ble_connected")?.asBoolean == true
+    val selected = glassesStatus.get("selected_glasses")?.takeIf { it.isJsonPrimitive }?.asString ?: "UNKNOWN"
+    val battery = glassesStatus.get("glasses_battery_percent")?.takeIf { !it.isJsonNull }?.asInt
+    val charging = glassesStatus.get("glasses_charging")?.takeIf { !it.isJsonNull }?.asBoolean == true
+    val temperature = glassesStatus.get("glasses_temperature_c")?.takeIf { !it.isJsonNull }?.asDouble
+    val phoneBattery = glassesStatus.get("phone_battery_percent")?.takeIf { !it.isJsonNull }?.asInt
+    val freeRam = glassesStatus.get("free_ram_mb")?.takeIf { !it.isJsonNull }?.asInt
+    val glassesName = selected.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
+        SectionTitle("Lunettes")
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp)) {
+                Text(
+                    if (connected) "Connectées" else "Déconnectées",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (connected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                )
+                Text("Lunettes sélectionnées : $glassesName", style = MaterialTheme.typography.bodyMedium)
+                if (connected) {
+                    Text(
+                        "Batterie lunettes : ${battery?.let { "$it %" } ?: "—"}" +
+                            (if (charging) " (en charge)" else "") +
+                            (temperature?.let { " • ${"%.1f".format(it)} °C" } ?: ""),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                } else {
+                    Text(
+                        "Aucune liaison BLE. Ouvre CyanBridge pour appairer ou reconnecter les lunettes.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Text(
+                    "Téléphone : ${phoneBattery?.let { "$it %" } ?: "—"} • RAM libre : ${freeRam?.let { "$it Mo" } ?: "?"}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        SectionTitle("Assistant")
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp)) {
+                Text(
+                    "Cerveau : ${brainLabel(useRemote, backendOnline, vlmState, modelName, backendEnabled)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    if (wakeEnabled) "Wake word actif — « $wakePhrase »" else "Wake word coupé",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (serviceRunning) {
+                    Text(serviceMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        SectionTitle("Caméra")
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp)) {
+                Text(
+                    if (gestureRunning) "Caméra active — diode bleue allumée" else "Caméra inactive",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (gestureRunning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    if (gestureRunning) gestureMessage else "Aucun flux caméra des lunettes.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = onOpenCyanBridge, modifier = Modifier.fillMaxWidth()) {
+            Text("Gérer les lunettes (CyanBridge)")
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(onClick = onTestVoice, modifier = Modifier.fillMaxWidth()) {
+            Text("Tester la voix dans les lunettes")
+        }
+        if (cameraRequested || gestureRunning) {
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = onStopCamera, modifier = Modifier.fillMaxWidth()) {
+                Text("Couper la caméra")
+            }
+        }
     }
 }
 
