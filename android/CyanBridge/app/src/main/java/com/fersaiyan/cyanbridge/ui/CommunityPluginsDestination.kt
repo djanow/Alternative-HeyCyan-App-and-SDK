@@ -3,6 +3,7 @@ package com.fersaiyan.cyanbridge.ui
 import com.fersaiyan.cyanbridge.ui.nav.NavScreen
 import com.fersaiyan.cyanbridge.ui.nav.AppRoute
 import com.fersaiyan.cyanbridge.R
+import com.custom.agent.ui.AgentActivity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -207,6 +208,10 @@ class CommunityPluginsDestination : NavScreen() {
                 onDownloadTaskerIntegration = ::downloadTaskerIntegration,
                 onOpenTaskerIntegrationSettings = ::openTaskerIntegrationSettings,
                 onWatchTaskerTutorial = { TaskerProfileGuidance.openTutorial(this) },
+                onOpenEdit = { startActivity(Intent(this, AgentActivity::class.java)) },
+                editActionLabel = getString(R.string.plugins_open_edit_action),
+                onOpenTaskerSetup = { startActivity(AppRoute.EXTERNAL_ASSISTANT_SETUP.intent(this)) },
+                taskerActionLabel = getString(R.string.plugins_tasker_setup_action),
                 onWindowSelected = viewModel::onWindowSelected,
                 onRefresh = viewModel::refresh,
                 onOpenCommunityPlugin = ::openCommunityPlugin,

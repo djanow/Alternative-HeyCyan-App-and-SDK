@@ -3,6 +3,7 @@ package com.fersaiyan.cyanbridge.ai.questions
 import com.fersaiyan.cyanbridge.plugins.PluginQuestionPause
 import com.fersaiyan.cyanbridge.shared.plugins.QuestionPluginPause
 import android.content.Context
+import android.media.AudioAttributes
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.util.Log
@@ -201,6 +202,16 @@ class AssistantSpeaker(context: Context) {
     fun configureForVoiceCommunication(reason: String) {
         val result = tts?.useVoiceCommunicationAudio()
         Log.i("ImageQuestionAudio", "Configured TTS voice-communication audio reason=$reason result=$result")
+    }
+
+    /** Phone-speaker fallback for an agent test when no glasses/Bluetooth output is connected. */
+    fun configureForMediaAudio(reason: String) {
+        val attributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build()
+        val result = tts?.setAudioAttributes(attributes)
+        Log.i("ImageQuestionAudio", "Configured TTS media audio reason=$reason result=$result")
     }
 
     /** Agent-only voice preference: best offline voice, female when the engine labels one. */

@@ -31,4 +31,7 @@
     <string name="plugin_badge_media">Media</string>
     <string name="plugin_badge_experimental">Experimental</string>
     <string name="plugin_badge_tasker">Tasker</string>
+    <string name="plugins_open_edit_action">Open Édit (wake word)</string>
+    <string name="plugins_tasker_setup_action">Tasker setup</string>
+    <string name="classic_launcher_label">CyanBridge (plugins)</string>
 </resources>

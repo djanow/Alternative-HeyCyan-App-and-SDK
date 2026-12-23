@@ -95,6 +95,11 @@ fun CommunityPluginsScreen(
     ecosystemSections: List<PluginEcosystemSection> = emptyList(),
     onOpenEcosystem: (PluginEcosystem) -> Unit = {},
     onToggleEcosystem: (PluginEcosystem, Boolean) -> Unit = { _, _ -> },
+    // Android bridge: jump to Édit's wake-word page or the Tasker setup center from Plugins.
+    onOpenEdit: (() -> Unit)? = null,
+    editActionLabel: String? = null,
+    onOpenTaskerSetup: (() -> Unit)? = null,
+    taskerActionLabel: String? = null,
 ) {
     var selectedPluginTitle by rememberSaveable { mutableStateOf<String?>(null) }
     var detailsPluginTitle by rememberSaveable { mutableStateOf<String?>(null) }
@@ -139,6 +144,33 @@ fun CommunityPluginsScreen(
             contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (onOpenEdit != null || onOpenTaskerSetup != null) {
+                item(key = "edit-bridge") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (onOpenEdit != null) {
+                            FilledTonalButton(
+                                onClick = onOpenEdit,
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                shapes = ButtonDefaults.shapes(),
+                            ) {
+                                Text(editActionLabel ?: "Édit")
+                            }
+                        }
+                        if (onOpenTaskerSetup != null) {
+                            OutlinedButton(
+                                onClick = onOpenTaskerSetup,
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                shapes = ButtonDefaults.shapes(),
+                            ) {
+                                Text(taskerActionLabel ?: "Tasker")
+                            }
+                        }
+                    }
+                }
+            }
             // Built-in plugins first: they are what most people (and screen-reader users) come here for; Tasker
             // integrations and the community catalogue follow.
             if (nativePlugins.isNotEmpty()) {

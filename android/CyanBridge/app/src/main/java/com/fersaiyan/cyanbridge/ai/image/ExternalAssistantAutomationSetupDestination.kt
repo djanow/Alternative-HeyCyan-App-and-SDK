@@ -5,6 +5,7 @@ import com.fersaiyan.cyanbridge.ui.nav.AppRoute
 import com.fersaiyan.cyanbridge.ui.nav.NavScreen
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
@@ -123,6 +124,8 @@ class ExternalAssistantAutomationSetupDestination : NavScreen() {
                 onWatchTutorial = { TaskerProfileGuidance.openTutorial(this) },
                 onTestVoice = viewModel::testVoice,
                 onRefresh = viewModel::refresh,
+                onInstallTasker = { openPlayStore(ExternalImageAutomationIntents.TASKER_PACKAGE) },
+                onInstallAutoInput = { openPlayStore(ExternalImageAutomationIntents.AUTO_INPUT_PACKAGE) },
             )
         }
     }
@@ -141,6 +144,15 @@ class ExternalAssistantAutomationSetupDestination : NavScreen() {
     private fun openDefaultAssistantSettings() {
         runCatching { startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) }
             .onFailure { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+    }
+
+    private fun openPlayStore(packageName: String) {
+        val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$packageName"))
+        runCatching { startActivity(market) }.onFailure {
+            runCatching {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$packageName")))
+            }
+        }
     }
 
     /** Opens Tasker's importer with the bundled profile, or saves it where the user chooses. */
@@ -232,6 +244,8 @@ fun ExternalAssistantAutomationSetupScreen(
     onWatchTutorial: () -> Unit,
     onTestVoice: () -> Unit,
     onRefresh: () -> Unit,
+    onInstallTasker: () -> Unit = {},
+    onInstallAutoInput: () -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -277,6 +291,20 @@ fun ExternalAssistantAutomationSetupScreen(
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = onInstallTasker,
+                        modifier = Modifier.fillMaxWidth(),
+                        shapes = ButtonDefaults.shapes(),
+                    ) {
+                        Text("Installer Tasker (Play Store)")
+                    }
+                    OutlinedButton(
+                        onClick = onInstallAutoInput,
+                        modifier = Modifier.fillMaxWidth(),
+                        shapes = ButtonDefaults.shapes(),
+                    ) {
+                        Text("Installer AutoInput (Play Store)")
+                    }
                     FilledTonalButton(
                         onClick = onChooseDefaultAssistant,
                         modifier = Modifier.fillMaxWidth(),
