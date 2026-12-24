@@ -67,6 +67,7 @@ import com.custom.agent.voice.GeminiAppHandoff
 import com.custom.agent.voice.AgentWakeWordEnroller
 import com.custom.agent.vision.VlmState
 import com.fersaiyan.cyanbridge.MainActivity
+import com.fersaiyan.cyanbridge.ui.nav.AppRoute
 import com.fersaiyan.cyanbridge.ui.theme.CyanBridgeTheme
 import com.google.gson.JsonObject
 import kotlinx.coroutines.Dispatchers
@@ -129,7 +130,8 @@ private fun AgentScreen() {
     val chatMessages by core.repository.chat.collectAsState(initial = emptyList())
     val logs by AgentLogStore.entries.collectAsState()
 
-    var selectedTab by remember { mutableStateOf(1) }
+    var selectedTab by remember { mutableStateOf(0) }
+    var showSettingsMenu by remember { mutableStateOf(false) }
     var briefBusy by remember { mutableStateOf(false) }
     var chatBusy by remember { mutableStateOf(false) }
     var memorySyncBusy by remember { mutableStateOf(false) }
@@ -564,9 +566,22 @@ private fun AgentScreen() {
                 backendOnline = backendOnline,
                 backendEnabled = editBackendEnabled,
             )
-            ScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 16.dp) {
-                listOf("Accueil", "Mot-clé", "Lunettes", "Contrôles", "Modèles", "Historique", "Discussion", "Debug").forEachIndexed { index, title ->
-                    Tab(selected = selectedTab == index, onClick = { selectedTab = index }, text = { Text(title) })
+            val visibleTabs = listOf(0 to "Accueil", 2 to "Lunettes", 6 to "Discussion", 5 to "Historique")
+            if (selectedTab in visibleTabs.map { it.first }) {
+                ScrollableTabRow(
+                    selectedTabIndex = visibleTabs.indexOfFirst { it.first == selectedTab }.coerceAtLeast(0),
+                    edgePadding = 16.dp,
+                ) {
+                    visibleTabs.forEach { (index, title) ->
+                        Tab(selected = selectedTab == index, onClick = { selectedTab = index }, text = { Text(title) })
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = { selectedTab = 0 }) { Text("← Retour") }
                 }
             }
             Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp)) {
@@ -589,7 +604,10 @@ private fun AgentScreen() {
                         cachedMemories = cachedMemories,
                         onSyncMemory = { syncMemory() },
                         onOpenHistory = { selectedTab = 5 },
-                        onOpenSettings = { selectedTab = 3 },
+                        onOpenSettings = { showSettingsMenu = true },
+                        onOpenGeminiLive = { context.startActivity(AppRoute.GEMINI_LIVE.intent(context)) },
+                        onOpenDiscussion = { selectedTab = 6 },
+                        onOpenGlasses = { selectedTab = 2 },
                         notes = notes,
                         glassesStatus = deviceStatus,
                         backendOnline = backendOnline,
@@ -787,6 +805,29 @@ private fun AgentScreen() {
         }
     }
 
+    if (showSettingsMenu) {
+        AlertDialog(
+            onDismissRequest = { showSettingsMenu = false },
+            title = { Text("Réglages") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { showSettingsMenu = false; selectedTab = 1 }, modifier = Modifier.fillMaxWidth()) { Text("Mot-clé et écoute") }
+                    OutlinedButton(onClick = { showSettingsMenu = false; selectedTab = 3 }, modifier = Modifier.fillMaxWidth()) { Text("Contrôles") }
+                    OutlinedButton(onClick = { showSettingsMenu = false; selectedTab = 4 }, modifier = Modifier.fillMaxWidth()) { Text("Modèles") }
+                    OutlinedButton(
+                        onClick = {
+                            showSettingsMenu = false
+                            context.startActivity(AppRoute.EXTERNAL_ASSISTANT_SETUP.intent(context))
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Tasker / automatisation") }
+                    OutlinedButton(onClick = { showSettingsMenu = false; selectedTab = 7 }, modifier = Modifier.fillMaxWidth()) { Text("Debug") }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSettingsMenu = false }) { Text("Fermer") } },
+        )
+    }
+
     if (showWakeWordDialog) {
         AlertDialog(
             onDismissRequest = {
@@ -947,6 +988,9 @@ private fun DashboardTab(
     onSyncMemory: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenGeminiLive: () -> Unit,
+    onOpenDiscussion: () -> Unit,
+    onOpenGlasses: () -> Unit,
     notes: List<com.custom.agent.storage.AgentNoteEntity>,
     glassesStatus: JsonObject,
     backendOnline: Boolean?,
@@ -996,6 +1040,18 @@ private fun DashboardTab(
                     OutlinedButton(onClick = onConfigureWake, modifier = Modifier.weight(1f)) {
                         Text("Configurer le wake word")
                     }
+                    OutlinedButton(onClick = onOpenSettings, modifier = Modifier.weight(1f)) {
+                        Text("Réglages")
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onOpenGeminiLive, modifier = Modifier.weight(1f)) { Text("Gemini Live") }
+                    OutlinedButton(onClick = onOpenDiscussion, modifier = Modifier.weight(1f)) { Text("Discussion") }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onOpenGlasses, modifier = Modifier.weight(1f)) { Text("Lunettes") }
+                    OutlinedButton(onClick = onOpenHistory, modifier = Modifier.weight(1f)) { Text("Historique") }
                 }
                 if (serviceRunning) {
                     Text(serviceMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)

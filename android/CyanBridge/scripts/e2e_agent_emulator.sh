@@ -44,6 +44,8 @@ target = sys.argv[2]
 for node in ET.parse(sys.argv[1]).getroot().iter("node"):
     if node.attrib.get("text") == target:
         x1, y1, x2, y2 = map(int, node.attrib["bounds"].strip("[]").replace("][", ",").split(","))
+        if x2 <= x1 or y2 <= y1:
+            continue
         print((x1 + x2) // 2, (y1 + y2) // 2)
         raise SystemExit
 raise SystemExit(1)
@@ -83,9 +85,13 @@ sleep 3
 "$ADB" shell dumpsys activity activities | grep -q "$ACTIVITY" || fail "Édit activity did not start"
 pass "Édit activity starts"
 no_crash "launch"
+assert_text "Parler"
+assert_text "Gemini Live"
+assert_text "Cerveau : PC"
+tap_text "Configurer le wake word"
+sleep 2
 assert_text "Mot-clé de réveil d’Édit"
 assert_text "Mot-clé actuel : « ok édit »"
-assert_text "Cerveau : PC"
 
 # Wake switch is the clickable control on the right of the "Écoute du wake word" row.
 dump_ui
@@ -122,6 +128,8 @@ if unzip -Z1 "$APK" | grep -q 'lib/x86_64/libvosk.so'; then
     pass "Vosk model/grammar loaded"
 fi
 no_crash "wake"
+tap_text "← Retour"
+sleep 2
 
 # Lunettes tab (no glasses on the emulator, so it must show the disconnected state).
 tap_text "Lunettes"
@@ -131,6 +139,8 @@ assert_text "Gérer les lunettes (CyanBridge)"
 
 # Brief du jour from Accueil.
 tap_text "Accueil"
+sleep 2
+"$ADB" shell input swipe 540 1800 540 700 300
 sleep 2
 tap_text "Brief du jour"
 # With the PC brain enabled, a cold 7B model or an unreachable PC can delay the brief.
@@ -143,7 +153,9 @@ sleep 2
 assert_text "Synchroniser la mémoire PC"
 # The PC brain is enabled by the one-time fork configuration; no manual switch is needed.
 
-# Camera safety controls: visible state and stop-all action.
+# Camera safety controls: visible state and stop-all action (now under Réglages).
+tap_text "Réglages"
+sleep 2
 tap_text "Contrôles"
 sleep 2
 assert_text "Caméra inactive"
