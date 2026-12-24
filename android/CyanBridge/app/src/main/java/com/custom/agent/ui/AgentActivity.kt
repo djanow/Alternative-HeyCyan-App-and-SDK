@@ -103,6 +103,7 @@ private fun AgentScreen() {
     val faceMemoryEnabled by prefs.faceMemoryEnabled.collectAsState()
     val sceneMemoryEnabled by prefs.sceneMemoryEnabled.collectAsState()
     val autoSpeakEnabled by prefs.autoSpeakEnabled.collectAsState()
+    val geminiAppEnabled by prefs.geminiAppEnabled.collectAsState()
     val wakePhrase by prefs.wakePhrase.collectAsState()
     val ttsLanguage by prefs.ttsLanguage.collectAsState()
     val useRemote by prefs.useRemoteVlm.collectAsState()
@@ -652,6 +653,8 @@ private fun AgentScreen() {
                         onTranscriptionChange = prefs::setTranscriptionEnabled,
                         autoSpeakEnabled = autoSpeakEnabled,
                         onAutoSpeakChange = prefs::setAutoSpeakEnabled,
+                        geminiAppEnabled = geminiAppEnabled,
+                        onGeminiAppChange = prefs::setGeminiAppEnabled,
                         journalEnabled = journalEnabled,
                         onJournalChange = { enabled -> if (enabled) startJournal() else stopJournal() },
                         onSummarizeDay = {
@@ -1328,6 +1331,8 @@ private fun ControlsTab(
     onTranscriptionChange: (Boolean) -> Unit,
     autoSpeakEnabled: Boolean,
     onAutoSpeakChange: (Boolean) -> Unit,
+    geminiAppEnabled: Boolean,
+    onGeminiAppChange: (Boolean) -> Unit,
     journalEnabled: Boolean,
     onJournalChange: (Boolean) -> Unit,
     onSummarizeDay: () -> Unit,
@@ -1446,6 +1451,20 @@ private fun ControlsTab(
         Text(
             "Le prochain énoncé est transcrit et enregistré comme note nommée, sans mot-clé.",
             style = MaterialTheme.typography.bodySmall,
+        )
+        Spacer(Modifier.height(8.dp))
+
+        SectionTitle("Questions -> Gemini")
+        SwitchRow(
+            "Utiliser l'app Gemini (expérimental)",
+            "Les questions générales ouvrent l'app Gemini avec le texte ; les commandes photo/OCR/notes restent sur Édit. Si l'app manque, le PC répond.",
+            geminiAppEnabled,
+            onGeminiAppChange,
+        )
+        Text(
+            "Android ne fournit pas d'API officielle pour envoyer une question à l'app Gemini : selon la version, elle peut demander une confirmation ou ne pas se préremplir.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(8.dp))
 

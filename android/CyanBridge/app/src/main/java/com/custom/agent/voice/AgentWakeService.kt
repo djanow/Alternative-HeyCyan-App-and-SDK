@@ -287,6 +287,24 @@ class AgentWakeService : Service() {
                 updateNotification("Journal actif — ${text.take(50)}")
                 return@launch
             }
+            if (!isDictation && !isJournal && core.prefs.geminiAppEnabled.value && GeminiAppHandoff.isGeneralQuestion(text)) {
+                if (GeminiAppHandoff.open(this@AgentWakeService, text)) {
+                    runCatching { core.repository.addChat("user", text.take(4000)) }
+                    runCatching {
+                        core.repository.saveNamedNote(
+                            title = "Question Gemini",
+                            content = text,
+                            tags = "gemini,question",
+                            source = "gemini-app",
+                        )
+                    }
+                    AgentLogStore.add("GEMINI", text.take(120))
+                    AgentServiceStatus.update(true, "Question envoyée à Gemini")
+                    updateNotification("Question envoyée à Gemini")
+                    return@launch
+                }
+                AgentLogStore.warn("App Gemini indisponible ou refusée, réponse par le PC")
+            }
             AgentLogStore.add("VOICE", if (isDictation) "Dictée reconnue : $text" else "Commande reconnue : $text")
             var saved = false
             if (isDictation || core.prefs.transcriptionEnabled.value) {
