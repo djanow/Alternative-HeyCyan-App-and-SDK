@@ -48,6 +48,11 @@ class SttRequest(BaseModel):
     language: str = "fr"
 
 
+# A single Whisper process loads ~2 GB; the phone can send journal/command audio continuously.
+# Only one may run at a time; excess requests get 429 and the phone keeps its Vosk fallback.
+_STT_BUSY = False
+
+
 def _last_user_text(messages: list[dict[str, Any]]) -> str:
     for message in reversed(messages):
         if message.get("role") != "user":
@@ -155,6 +160,9 @@ def create_app(settings: Settings, llm: OllamaClient, memory: MemoryStore) -> Fa
         if not audio or len(audio) > 4 * 1024 * 1024:
             raise HTTPException(status_code=400, detail="Audio vide ou trop long")
         language = request.language.strip().lower()[:8] or "fr"
+        global _STT_BUSY
+        if _STT_BUSY:
+            raise HTTPException(status_code=429, detail="STT PC occupé")
 
         def transcribe() -> str:
             with tempfile.TemporaryDirectory() as folder:
@@ -188,10 +196,13 @@ def create_app(settings: Settings, llm: OllamaClient, memory: MemoryStore) -> Fa
                 output = Path(folder) / "audio.txt"
                 return output.read_text(encoding="utf-8").strip() if output.exists() else ""
 
+        _STT_BUSY = True
         try:
             text = await asyncio.to_thread(transcribe)
         except Exception as error:  # noqa: BLE001
             raise HTTPException(status_code=502, detail=f"STT PC indisponible : {error}") from error
+        finally:
+            _STT_BUSY = False
         return {"text": text}
 
     @app.post("/obsidian/sync")
