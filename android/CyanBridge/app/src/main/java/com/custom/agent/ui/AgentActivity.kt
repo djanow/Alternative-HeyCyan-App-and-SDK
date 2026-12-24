@@ -124,10 +124,12 @@ private fun AgentScreen() {
     val vlmStatus by core.vlm.status.collectAsState()
     val notes by core.repository.notes.collectAsState(initial = emptyList())
     val ocrRows by core.repository.ocr.collectAsState(initial = emptyList())
+    val chatMessages by core.repository.chat.collectAsState(initial = emptyList())
     val logs by AgentLogStore.entries.collectAsState()
 
     var selectedTab by remember { mutableStateOf(1) }
     var briefBusy by remember { mutableStateOf(false) }
+    var chatBusy by remember { mutableStateOf(false) }
     var memorySyncBusy by remember { mutableStateOf(false) }
     var cachedMemories by remember { mutableStateOf(0) }
     var importing by remember { mutableStateOf(false) }
@@ -323,6 +325,24 @@ private fun AgentScreen() {
             context.startService(
                 Intent(context, AgentGestureService::class.java).setAction(AgentGestureService.ACTION_STOP),
             )
+        }
+    }
+
+    fun sendChat(text: String) {
+        val clean = text.trim()
+        if (clean.isEmpty() || chatBusy) return
+        scope.launch {
+            chatBusy = true
+            val answer = runCatching { core.runner.run(clean) }
+                .getOrElse { error ->
+                    AgentLogStore.error("Commande impossible", error)
+                    "Erreur : ${error.message}"
+                }
+            AgentLogStore.add("ANSWER", answer)
+            if (core.prefs.autoSpeakEnabled.value) {
+                runCatching { core.speaker.speak(answer, core.prefs.ttsLanguage.value) }
+            }
+            chatBusy = false
         }
     }
 
@@ -543,7 +563,7 @@ private fun AgentScreen() {
                 backendEnabled = editBackendEnabled,
             )
             ScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 16.dp) {
-                listOf("Accueil", "Mot-clé", "Lunettes", "Contrôles", "Modèles", "Historique", "Debug").forEachIndexed { index, title ->
+                listOf("Accueil", "Mot-clé", "Lunettes", "Contrôles", "Modèles", "Historique", "Discussion", "Debug").forEachIndexed { index, title ->
                     Tab(selected = selectedTab == index, onClick = { selectedTab = index }, text = { Text(title) })
                 }
             }
@@ -719,6 +739,11 @@ private fun AgentScreen() {
                         onUnloadModel = { scope.launch { core.vlm.unloadLocal() } },
                     )
                     5 -> HistoryTab(notes = notes, ocrRows = ocrRows)
+                    6 -> DiscussionTab(
+                        chatMessages = chatMessages,
+                        busy = chatBusy,
+                        onSend = { sendChat(it) },
+                    )
                     else -> DebugTab(
                         logs = logs,
                         onRunCommand = { command, onDone ->
@@ -1581,6 +1606,75 @@ private fun HistoryTab(
                     Text(row.text.ifBlank { "(texte vide)" }, style = MaterialTheme.typography.bodySmall, maxLines = 6)
                     Text(row.imagePath, style = MaterialTheme.typography.labelSmall)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiscussionTab(
+    chatMessages: List<com.custom.agent.storage.AgentChatEntity>,
+    busy: Boolean,
+    onSend: (String) -> Unit,
+) {
+    var input by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().padding(vertical = 12.dp)) {
+        SectionTitle("Discussion")
+        if (chatMessages.isEmpty()) {
+            EmptyLine("Dis bonjour à Édit : la conversation s’affiche ici et reste enregistrée.")
+        }
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            reverseLayout = true,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp),
+        ) {
+            items(chatMessages, key = { it.id }) { message ->
+                val assistant = message.role == "assistant"
+                Card(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = if (assistant) 0.dp else 56.dp,
+                            end = if (assistant) 56.dp else 0.dp,
+                        )
+                ) {
+                    Column(Modifier.padding(10.dp)) {
+                        Text(
+                            if (assistant) "Édit" else "Vous",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(message.text, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("Écrire à Édit…") },
+                maxLines = 4,
+                enabled = !busy,
+            )
+            Button(
+                onClick = {
+                    val text = input
+                    if (text.isNotBlank() && !busy) {
+                        input = ""
+                        onSend(text)
+                    }
+                },
+                enabled = input.isNotBlank() && !busy,
+            ) {
+                Text(if (busy) "…" else "Envoyer")
             }
         }
     }

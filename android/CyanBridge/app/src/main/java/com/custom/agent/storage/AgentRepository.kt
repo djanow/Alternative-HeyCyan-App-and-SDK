@@ -11,6 +11,14 @@ class AgentRepository(
 ) {
     val notes: Flow<List<AgentNoteEntity>> = dao.notes()
     val ocr: Flow<List<AgentOcrEntity>> = dao.ocr()
+    val chat: Flow<List<AgentChatEntity>> = dao.recentChat(100)
+
+    suspend fun addChat(role: String, text: String) {
+        if (text.isBlank()) return
+        dao.insertChat(AgentChatEntity(role = role, text = text.trim()))
+    }
+
+    suspend fun clearChat() = dao.clearChat()
 
     suspend fun saveNamedNote(
         title: String?,

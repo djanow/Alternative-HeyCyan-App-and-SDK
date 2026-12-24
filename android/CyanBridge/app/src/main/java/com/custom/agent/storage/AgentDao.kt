@@ -46,4 +46,13 @@ interface AgentDao {
 
     @Query("DELETE FROM agent_ocr")
     suspend fun clearOcr()
+
+    @Query("SELECT * FROM agent_chat ORDER BY id DESC LIMIT :limit")
+    fun recentChat(limit: Int = 100): Flow<List<AgentChatEntity>>
+
+    @Insert
+    suspend fun insertChat(message: AgentChatEntity): Long
+
+    @Query("DELETE FROM agent_chat")
+    suspend fun clearChat()
 }

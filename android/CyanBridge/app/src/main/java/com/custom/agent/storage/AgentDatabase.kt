@@ -8,8 +8,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [AgentNoteEntity::class, AgentOcrEntity::class, AgentMemoryEntity::class],
-    version = 2,
+    entities = [AgentNoteEntity::class, AgentOcrEntity::class, AgentMemoryEntity::class, AgentChatEntity::class],
+    version = 3,
     exportSchema = false,
 )
 abstract class AgentDatabase : RoomDatabase() {
@@ -29,6 +29,16 @@ abstract class AgentDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `agent_chat` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `role` TEXT NOT NULL, " +
+                        "`text` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)"
+                )
+            }
+        }
+
         @Volatile
         private var instance: AgentDatabase? = null
 
@@ -38,7 +48,7 @@ abstract class AgentDatabase : RoomDatabase() {
                     context.applicationContext,
                     AgentDatabase::class.java,
                     DATABASE_NAME,
-                ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
             }
     }
 }

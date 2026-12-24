@@ -25,7 +25,9 @@ class AgentCommandRunner(
         val clean = command.trim()
         if (clean.isEmpty()) return "Je n'ai rien entendu."
         AgentLogStore.add("USER", clean)
+        repository.addChat("user", clean.take(4000))
         val answer = respond(clean)
+        repository.addChat("assistant", answer.take(8000))
         history.addLast(clean.take(400) to answer.take(900))
         while (history.size > MAX_HISTORY_TURNS) history.removeFirst()
         return answer

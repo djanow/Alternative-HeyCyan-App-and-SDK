@@ -15,7 +15,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class AgentDatabaseMigrationTest {
     @Test
-    fun migratesVersion1ToVersion2WithoutLosingNotes() {
+    fun migratesVersion1ToVersion3WithoutLosingNotes() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "agent-migration-test.db"
         context.deleteDatabase(name)
@@ -37,13 +37,16 @@ class AgentDatabaseMigrationTest {
             db.version = 1
         }
         val db = Room.databaseBuilder(context, AgentDatabase::class.java, name)
-            .addMigrations(AgentDatabase.MIGRATION_1_2)
+            .addMigrations(AgentDatabase.MIGRATION_1_2, AgentDatabase.MIGRATION_2_3)
             .allowMainThreadQueries()
             .build()
         try {
             val open = db.openHelper.writableDatabase
-            assertEquals(2, open.version)
+            assertEquals(3, open.version)
             open.query("SELECT name FROM sqlite_master WHERE type='table' AND name='agent_memory'").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+            }
+            open.query("SELECT name FROM sqlite_master WHERE type='table' AND name='agent_chat'").use { cursor ->
                 assertTrue(cursor.moveToFirst())
             }
             open.query("SELECT title FROM agent_notes").use { cursor ->
