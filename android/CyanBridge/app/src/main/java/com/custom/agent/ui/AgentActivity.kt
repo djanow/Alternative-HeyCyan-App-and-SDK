@@ -106,6 +106,7 @@ private fun AgentScreen() {
     val sceneMemoryEnabled by prefs.sceneMemoryEnabled.collectAsState()
     val autoSpeakEnabled by prefs.autoSpeakEnabled.collectAsState()
     val geminiAppEnabled by prefs.geminiAppEnabled.collectAsState()
+    val skipMediaTranscription by prefs.skipMediaTranscription.collectAsState()
     val wakePhrase by prefs.wakePhrase.collectAsState()
     val ttsLanguage by prefs.ttsLanguage.collectAsState()
     val useRemote by prefs.useRemoteVlm.collectAsState()
@@ -674,6 +675,8 @@ private fun AgentScreen() {
                         onAutoSpeakChange = prefs::setAutoSpeakEnabled,
                         geminiAppEnabled = geminiAppEnabled,
                         onGeminiAppChange = prefs::setGeminiAppEnabled,
+                        skipMediaTranscription = skipMediaTranscription,
+                        onSkipMediaChange = prefs::setSkipMediaTranscription,
                         journalEnabled = journalEnabled,
                         onJournalChange = { enabled -> if (enabled) startJournal() else stopJournal() },
                         onSummarizeDay = {
@@ -1394,6 +1397,8 @@ private fun ControlsTab(
     onAutoSpeakChange: (Boolean) -> Unit,
     geminiAppEnabled: Boolean,
     onGeminiAppChange: (Boolean) -> Unit,
+    skipMediaTranscription: Boolean,
+    onSkipMediaChange: (Boolean) -> Unit,
     journalEnabled: Boolean,
     onJournalChange: (Boolean) -> Unit,
     onSummarizeDay: () -> Unit,
@@ -1455,6 +1460,12 @@ private fun ControlsTab(
         )
         Spacer(Modifier.height(8.dp))
         SectionTitle("Réactivité")
+        SwitchRow(
+            "Ne pas transcrire vidéos/musique",
+            "Quand une vidéo ou de la musique joue, le journal ignore la phrase. Les commandes « ok édit » restent possibles ; désactive si tu veux transcrire aussi les médias.",
+            skipMediaTranscription,
+            onSkipMediaChange,
+        )
         SwitchRow(
             "Journal de journée",
             "Transcrit chaque phrase en notes « JOURNAL » locales et synchronisées au PC ; aucune lecture TTS pendant le journal. Dis « arrête le journal » ou coupe l’interrupteur.",

@@ -22,6 +22,7 @@ import java.util.Locale
 class AgentVoiceEngine(
     private val context: Context,
     private val wakePhrase: () -> String,
+    private val skipMediaPlayback: () -> Boolean = { false },
     private val listener: Listener,
 ) {
     interface Listener {
@@ -130,6 +131,9 @@ class AgentVoiceEngine(
                     State.WAKE -> {
                         if (speech && (dictateRequested || journaling)) {
                             val isJournal = journaling && !dictateRequested
+                            if (isJournal && skipMediaPlayback()) {
+                                preRoll.clear()
+                            } else {
                             dictateRequested = false
                             AgentLogStore.info(if (isJournal) "Journal : phrase en cours" else "Dictée de note démarrée")
                             listener.onWake()
@@ -157,6 +161,7 @@ class AgentVoiceEngine(
                             commandStartedAt = now
                             lastSpeechAt = now
                             commandSpeechFrames = 1
+                            }
                         } else if (speech) {
                             val currentWake = wake ?: break
                             while (preRoll.isNotEmpty()) {

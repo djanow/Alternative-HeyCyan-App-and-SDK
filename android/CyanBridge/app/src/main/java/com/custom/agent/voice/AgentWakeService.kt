@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.media.AudioManager
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
@@ -188,6 +189,9 @@ class AgentWakeService : Service() {
         engine = AgentVoiceEngine(
             context = applicationContext,
             wakePhrase = { core.prefs.wakePhrase.value },
+            skipMediaPlayback = {
+                applicationContext.getSystemService(AudioManager::class.java)?.isMusicActive == true
+            },
             listener = listener,
         ).also { it.start() }
         AgentLogStore.info("Service de wake word démarré")
