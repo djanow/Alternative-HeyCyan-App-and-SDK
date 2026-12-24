@@ -599,6 +599,7 @@ private fun AgentScreen() {
                     )
                     1 -> WakeWordTab(
                         wakeEnabled = wakeEnabled,
+                        journalEnabled = journalEnabled,
                         onWakeChange = { enabled ->
                             if (enabled) {
                                 startWakeWithPermission()
@@ -1120,6 +1121,7 @@ private fun AsterixTip(
 @Composable
 private fun WakeWordTab(
     wakeEnabled: Boolean,
+    journalEnabled: Boolean,
     onWakeChange: (Boolean) -> Unit,
     serviceRunning: Boolean,
     serviceMessage: String,
@@ -1168,6 +1170,13 @@ private fun WakeWordTab(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (journalEnabled) {
+            Text(
+                "Journal de journée actif : chaque phrase est transcrite sans wake word. Coupe-le sur Accueil pour n’écouter que le mot-clé.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         SectionTitle("Choisir un mot-clé")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("hey édit", "hey cyan").forEach { preset ->
