@@ -63,6 +63,7 @@ import com.custom.agent.gesture.AgentGestureStatus
 import com.custom.agent.storage.AgentModelStore
 import com.custom.agent.voice.AgentServiceStatus
 import com.custom.agent.voice.AgentWakeService
+import com.custom.agent.voice.GeminiAppHandoff
 import com.custom.agent.voice.AgentWakeWordEnroller
 import com.custom.agent.vision.VlmState
 import com.fersaiyan.cyanbridge.MainActivity
@@ -750,6 +751,10 @@ private fun AgentScreen() {
                     )
                     else -> DebugTab(
                         logs = logs,
+                        onTestGeminiApp = {
+                            val opened = GeminiAppHandoff.open(context, "Question de test Édit")
+                            AgentLogStore.info(if (opened) "Test app Gemini : ouverte" else "Test app Gemini : indisponible")
+                        },
                         onRunCommand = { command, onDone ->
                             scope.launch {
                                 val answer = runCatching { core.runner.run(command) }
@@ -1711,6 +1716,7 @@ private fun DiscussionTab(
 @Composable
 private fun DebugTab(
     logs: List<com.custom.agent.core.AgentLogEntry>,
+    onTestGeminiApp: () -> Unit,
     onRunCommand: (String, () -> Unit) -> Unit,
     onRunRawTool: (String) -> Unit,
     onClearLogs: () -> Unit,
@@ -1732,6 +1738,9 @@ private fun DebugTab(
             }
             OutlinedButton(onClick = { onRunRawTool(rawTool) }, enabled = !busy) {
                 Text("Tester le JSON")
+            }
+            OutlinedButton(onClick = onTestGeminiApp) {
+                Text("Tester l'app Gemini")
             }
         }
         AgentField(rawTool, { rawTool = it }, "Appel d'outil brut")
