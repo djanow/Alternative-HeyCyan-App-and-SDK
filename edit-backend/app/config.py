@@ -22,6 +22,14 @@ class Settings:
     api_token: str = ""
     request_timeout_s: float = 180.0
     memory_enabled: bool = True
+    obsidian_dir: str = ""
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
+    vision_model: str = "huihui_ai/qwen2.5-vl-abliterated:7b"
+    whisper_bin: str = "/home/jeanm/.conda/envs/wan2gp/bin/whisper"
+    stt_model: str = "small"
+    stt_device: str = "cpu"
 
 
 def load_settings() -> Settings:
@@ -35,4 +43,12 @@ def load_settings() -> Settings:
         api_token=os.getenv("EDIT_API_TOKEN", ""),
         request_timeout_s=float(os.getenv("EDIT_REQUEST_TIMEOUT_S", "180")),
         memory_enabled=os.getenv("EDIT_MEMORY_ENABLED", "1") not in {"0", "false", "False"},
+        obsidian_dir=_path(os.getenv("EDIT_OBSIDIAN_DIR", "")),
+        gemini_api_key=os.getenv("EDIT_GEMINI_API_KEY", "").strip(),
+        gemini_model=os.getenv("EDIT_GEMINI_MODEL", "gemini-2.5-flash").strip(),
+        gemini_base_url=os.getenv("EDIT_GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai").rstrip("/"),
+        vision_model=os.getenv("EDIT_VISION_MODEL", "huihui_ai/qwen2.5-vl-abliterated:7b").strip(),
+        whisper_bin=os.getenv("EDIT_WHISPER_BIN", "/home/jeanm/.conda/envs/wan2gp/bin/whisper").strip(),
+        stt_model=os.getenv("EDIT_STT_MODEL", "small").strip(),
+        stt_device=os.getenv("EDIT_STT_DEVICE", "cpu").strip(),
     )

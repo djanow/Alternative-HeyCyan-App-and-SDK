@@ -25,7 +25,7 @@ class AgentPrefs(context: Context) {
     val sceneMemoryEnabled = MutableStateFlow(prefs.getBoolean(KEY_SCENE_MEMORY, false))
     val autoSpeakEnabled = MutableStateFlow(prefs.getBoolean(KEY_AUTO_SPEAK, true))
 
-    val wakePhrase = MutableStateFlow(prefs.getString(KEY_WAKE_PHRASE, "hey édit") ?: "hey édit")
+    val wakePhrase = MutableStateFlow(prefs.getString(KEY_WAKE_PHRASE, "ok édit") ?: "ok édit")
     val ttsLanguage = MutableStateFlow(prefs.getString(KEY_TTS_LANGUAGE, "fr") ?: "fr")
 
     val useRemoteVlm = MutableStateFlow(prefs.getBoolean(KEY_USE_REMOTE_VLM, true))
@@ -57,7 +57,7 @@ class AgentPrefs(context: Context) {
     fun setRemoteBaseUrl(value: String) = putString(KEY_REMOTE_BASE_URL, value.trim(), remoteBaseUrl)
     fun setRemoteApiKey(value: String) = putString(KEY_REMOTE_API_KEY, value.trim(), remoteApiKey)
     fun setRemoteModel(value: String) = putString(KEY_REMOTE_MODEL, value.trim(), remoteModel)
-    fun setWakePhrase(value: String) = putString(KEY_WAKE_PHRASE, value.trim().ifBlank { "hey édit" }, wakePhrase)
+    fun setWakePhrase(value: String) = putString(KEY_WAKE_PHRASE, value.trim().ifBlank { "ok édit" }, wakePhrase)
     fun setTtsLanguage(value: String) = putString(KEY_TTS_LANGUAGE, value.trim().ifBlank { "fr" }, ttsLanguage)
     fun setEditBackendEnabled(value: Boolean) = putBoolean(KEY_EDIT_BACKEND_ENABLED, value, editBackendEnabled)
     fun setEditBackendUrl(value: String) = putString(KEY_EDIT_BACKEND_URL, value.trim(), editBackendUrl)
@@ -72,21 +72,30 @@ class AgentPrefs(context: Context) {
 
     /** One-time configuration for this personal fork: use the PC backend out of the box. */
     private fun configureForkDefaults() {
-        if (prefs.contains(KEY_CONFIG_VERSION)) return
+        val version = prefs.getInt(KEY_CONFIG_VERSION, 0)
+        if (version >= 2) return
         val editor = prefs.edit()
-        editor.putBoolean(KEY_USE_REMOTE_VLM, true)
-        val currentBase = prefs.getString(KEY_REMOTE_BASE_URL, null)
-        if (currentBase.isNullOrBlank() || currentBase == "http://10.0.2.2:11434/v1") {
-            editor.putString(KEY_REMOTE_BASE_URL, "$DEFAULT_BACKEND_URL/v1")
+        if (version < 1) {
+            editor.putBoolean(KEY_USE_REMOTE_VLM, true)
+            val currentBase = prefs.getString(KEY_REMOTE_BASE_URL, null)
+            if (currentBase.isNullOrBlank() || currentBase == "http://10.0.2.2:11434/v1") {
+                editor.putString(KEY_REMOTE_BASE_URL, "$DEFAULT_BACKEND_URL/v1")
+            }
+            val currentModel = prefs.getString(KEY_REMOTE_MODEL, null)
+            if (currentModel.isNullOrBlank() || currentModel == "qwen2.5-vl") {
+                editor.putString(KEY_REMOTE_MODEL, "edit")
+            }
+            if (!prefs.contains(KEY_EDIT_BACKEND_URL)) {
+                editor.putString(KEY_EDIT_BACKEND_URL, DEFAULT_BACKEND_URL)
+            }
         }
-        val currentModel = prefs.getString(KEY_REMOTE_MODEL, null)
-        if (currentModel.isNullOrBlank() || currentModel == "qwen2.5-vl") {
-            editor.putString(KEY_REMOTE_MODEL, "edit")
+        if (version < 2) {
+            val currentPhrase = prefs.getString(KEY_WAKE_PHRASE, null)
+            if (currentPhrase.isNullOrBlank() || currentPhrase in setOf("hey édit", "hey edit", "hey cyan", "ok édit", "ok edit")) {
+                editor.putString(KEY_WAKE_PHRASE, "ok édit")
+            }
         }
-        if (!prefs.contains(KEY_EDIT_BACKEND_URL)) {
-            editor.putString(KEY_EDIT_BACKEND_URL, DEFAULT_BACKEND_URL)
-        }
-        editor.putInt(KEY_CONFIG_VERSION, 1)
+        editor.putInt(KEY_CONFIG_VERSION, 2)
         editor.apply()
     }
 

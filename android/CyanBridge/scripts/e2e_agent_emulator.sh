@@ -84,7 +84,7 @@ sleep 3
 pass "Édit activity starts"
 no_crash "launch"
 assert_text "Mot-clé de réveil d’Édit"
-assert_text "Mot-clé actuel : « hey édit »"
+assert_text "Mot-clé actuel : « ok édit »"
 assert_text "Cerveau : PC"
 
 # Wake switch is the clickable control on the right of the "Écoute du wake word" row.

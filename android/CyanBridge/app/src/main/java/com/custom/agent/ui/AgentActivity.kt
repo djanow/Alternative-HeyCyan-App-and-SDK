@@ -1179,14 +1179,14 @@ private fun WakeWordTab(
         }
         SectionTitle("Choisir un mot-clé")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("hey édit", "hey cyan").forEach { preset ->
+            listOf("ok édit", "hey édit").forEach { preset ->
                 OutlinedButton(onClick = { phrase = preset }, modifier = Modifier.weight(1f)) {
                     Text(preset, maxLines = 1)
                 }
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("ok édit", "assistant").forEach { preset ->
+            listOf("hey cyan", "assistant").forEach { preset ->
                 OutlinedButton(onClick = { phrase = preset }, modifier = Modifier.weight(1f)) {
                     Text(preset, maxLines = 1)
                 }

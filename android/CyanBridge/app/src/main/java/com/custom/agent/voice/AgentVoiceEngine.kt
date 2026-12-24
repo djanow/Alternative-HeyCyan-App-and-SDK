@@ -29,6 +29,10 @@ class AgentVoiceEngine(
         fun onCommand(text: String, durationMs: Long)
         /** A wake-word command heard while the day journal is running. */
         fun onWakeCommand(text: String, durationMs: Long) = onCommand(text, durationMs)
+        /** Full command audio for PC Whisper; default keeps the offline Vosk text. */
+        fun onCommandAudio(text: String, pcm: ShortArray, durationMs: Long, wakeCommand: Boolean) {
+            if (wakeCommand) onWakeCommand(text, durationMs) else onCommand(text, durationMs)
+        }
         fun onError(error: Throwable)
     }
 
@@ -92,6 +96,7 @@ class AgentVoiceEngine(
         var journalUtterance = false
         var wakeInCommand = false
         val preRoll = ArrayDeque<ShortArray>()
+        val commandPcm = ArrayDeque<ShortArray>()
         try {
             val modelDir = AgentModelStore.ensureVoskModel(context)
             model = Model(modelDir.absolutePath)
@@ -143,7 +148,11 @@ class AgentVoiceEngine(
                             }
                             val dictation = Recognizer(model, SAMPLE_RATE.toFloat())
                             command = dictation
-                            frames.forEach { frame -> dictation.acceptWaveForm(frame, frame.size) }
+                            commandPcm.clear()
+                            frames.forEach { frame ->
+                                dictation.acceptWaveForm(frame, frame.size)
+                                if (commandPcm.size < MAX_COMMAND_PCM_FRAMES) commandPcm.addLast(frame.copyOf())
+                            }
                             state = State.COMMAND
                             commandStartedAt = now
                             lastSpeechAt = now
@@ -162,6 +171,7 @@ class AgentVoiceEngine(
                                 currentWake.reset()
                                 command?.close()
                                 command = Recognizer(model, SAMPLE_RATE.toFloat())
+                                commandPcm.clear()
                                 journalUtterance = false
                                 wakeInCommand = false
                                 state = State.COMMAND
@@ -177,6 +187,7 @@ class AgentVoiceEngine(
                     State.COMMAND -> {
                         val activeCommand = command ?: continue
                         activeCommand.acceptWaveForm(buffer, read)
+                        if (commandPcm.size < MAX_COMMAND_PCM_FRAMES) commandPcm.addLast(buffer.copyOf(read))
                         if (journalUtterance) {
                             wake?.acceptWaveForm(buffer, read)
                             val heard = "${textOf(wake?.partialResult)} ${textOf(wake?.result)}"
@@ -196,7 +207,27 @@ class AgentVoiceEngine(
                             state = State.WAKE
                             preRoll.clear()
                             val cleaned = cleanCommand(finalText)
-                            if (cleaned.isNotBlank()) {
+                            val pcmFrames = commandPcm.toList()
+                            commandPcm.clear()
+                            val audio = if (pcmFrames.isEmpty()) {
+                                null
+                            } else {
+                                ShortArray(pcmFrames.sumOf { it.size }).also { output ->
+                                    var offset = 0
+                                    pcmFrames.forEach { frame ->
+                                        frame.copyInto(output, offset)
+                                        offset += frame.size
+                                    }
+                                }
+                            }
+                            if (audio != null) {
+                                listener.onCommandAudio(
+                                    cleaned,
+                                    audio,
+                                    now - commandStartedAt,
+                                    journalUtterance && wakeInCommand,
+                                )
+                            } else if (cleaned.isNotBlank()) {
                                 if (journalUtterance && wakeInCommand) {
                                     listener.onWakeCommand(cleaned, now - commandStartedAt)
                                 } else {
@@ -275,6 +306,7 @@ class AgentVoiceEngine(
         const val PRE_ROLL_FRAMES = 8
         const val END_SILENCE_MS = 1_200L
         const val MAX_COMMAND_MS = 15_000L
+        const val MAX_COMMAND_PCM_FRAMES = 400
         val STOP_WORDS = setOf("hey", "ok", "okay", "the", "and", "les", "des", "une", "pour")
     }
 }

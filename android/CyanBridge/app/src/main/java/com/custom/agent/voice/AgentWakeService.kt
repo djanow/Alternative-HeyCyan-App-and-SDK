@@ -151,6 +151,24 @@ class AgentWakeService : Service() {
                 handleCommand(text, durationMs, forceCommand = forceCommand)
             }
 
+            override fun onCommandAudio(text: String, pcm: ShortArray, durationMs: Long, wakeCommand: Boolean) {
+                serviceScope.launch {
+                    val transcript = runCatching { core.editBackend.transcribe(pcm) }.getOrNull()?.trim()
+                    val finalText = transcript?.takeIf { it.isNotBlank() } ?: text
+                    if (!transcript.isNullOrBlank()) {
+                        AgentLogStore.info("STT PC : ${transcript.take(120)}")
+                    }
+                    if (finalText.isBlank()) return@launch
+                    val ask = askMode
+                    askMode = false
+                    handleCommand(
+                        finalText,
+                        durationMs,
+                        forceCommand = wakeCommand || ask,
+                    )
+                }
+            }
+
             override fun onWakeCommand(text: String, durationMs: Long) {
                 dictationTimeout?.cancel()
                 dictationTimeout = null

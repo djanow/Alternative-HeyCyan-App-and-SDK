@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import os
+import subprocess
+import tempfile
+from pathlib import Path
 from typing import Any
 
 from fastapi import Body, FastAPI, HTTPException, Request
@@ -11,8 +15,9 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from .config import Settings, load_settings
-from .llm import LlmError, OllamaClient
+from .llm import ChatRouter, GeminiClient, LlmError, OllamaClient
 from .memory import MemoryStore
+from .obsidian import append_records
 from .persona import DEFAULT_PERSONA, with_memory_system_prompt
 
 
@@ -36,6 +41,11 @@ class MemorySearchRequest(BaseModel):
 class JournalRequest(BaseModel):
     text: str
     date: str | None = None
+
+
+class SttRequest(BaseModel):
+    audio_base64: str
+    language: str = "fr"
 
 
 def _last_user_text(messages: list[dict[str, Any]]) -> str:
@@ -97,6 +107,11 @@ def create_app(settings: Settings, llm: OllamaClient, memory: MemoryStore) -> Fa
             "embed": {"model": settings.embed_model},
             "memory": memory.stats(),
             "memory_enabled": settings.memory_enabled,
+            "gemini": {
+                "configured": bool(settings.gemini_api_key),
+                "model": settings.gemini_model,
+            },
+            "vision_model": settings.vision_model,
         }
 
     @app.get("/persona")
@@ -122,7 +137,70 @@ def create_app(settings: Settings, llm: OllamaClient, memory: MemoryStore) -> Fa
             ids = await memory.upsert(records)
         except Exception as error:  # noqa: BLE001 - l'API renvoie l'erreur au client
             raise HTTPException(status_code=400, detail=f"Mémoire refusée : {error}") from error
+        if settings.obsidian_dir:
+            try:
+                append_records(settings.obsidian_dir, records)
+            except Exception as error:  # noqa: BLE001 - l'historique Obsidian ne casse pas la mémoire
+                print(f"Édit Obsidian ignoré : {error}", flush=True)
         return {"count": len(ids), "ids": ids}
+
+    @app.post("/stt")
+    async def stt(request: SttRequest) -> dict[str, str]:
+        if not settings.whisper_bin or not Path(settings.whisper_bin).is_file():
+            raise HTTPException(status_code=503, detail="Whisper PC non installé")
+        try:
+            audio = base64.b64decode(request.audio_base64, validate=True)
+        except Exception as error:  # noqa: BLE001
+            raise HTTPException(status_code=400, detail="Audio base64 invalide") from error
+        if not audio or len(audio) > 4 * 1024 * 1024:
+            raise HTTPException(status_code=400, detail="Audio vide ou trop long")
+        language = request.language.strip().lower()[:8] or "fr"
+
+        def transcribe() -> str:
+            with tempfile.TemporaryDirectory() as folder:
+                wav = Path(folder) / "audio.wav"
+                wav.write_bytes(audio)
+                command = [
+                    settings.whisper_bin,
+                    str(wav),
+                    "--model",
+                    settings.stt_model,
+                    "--language",
+                    language,
+                    "--device",
+                    settings.stt_device,
+                    "--output_format",
+                    "txt",
+                    "--output_dir",
+                    folder,
+                    "--verbose",
+                    "False",
+                ]
+                result = subprocess.run(
+                    command,
+                    capture_output=True,
+                    text=True,
+                    timeout=120,
+                    check=False,
+                )
+                if result.returncode != 0:
+                    raise RuntimeError((result.stderr or result.stdout or "Whisper a échoué")[-500:])
+                output = Path(folder) / "audio.txt"
+                return output.read_text(encoding="utf-8").strip() if output.exists() else ""
+
+        try:
+            text = await asyncio.to_thread(transcribe)
+        except Exception as error:  # noqa: BLE001
+            raise HTTPException(status_code=502, detail=f"STT PC indisponible : {error}") from error
+        return {"text": text}
+
+    @app.post("/obsidian/sync")
+    async def obsidian_sync(since: float = 0.0, limit: int = 2000) -> dict[str, Any]:
+        if not settings.obsidian_dir:
+            raise HTTPException(status_code=400, detail="EDIT_OBSIDIAN_DIR non configuré")
+        results = await memory.export(since=since, limit=max(1, min(limit, 2000)))
+        count = append_records(settings.obsidian_dir, results)
+        return {"count": count, "directory": settings.obsidian_dir}
 
     @app.post("/memory/search")
     async def memory_search(request: MemorySearchRequest) -> dict[str, Any]:
@@ -212,8 +290,19 @@ def create_app(settings: Settings, llm: OllamaClient, memory: MemoryStore) -> Fa
 
 def build_default_app() -> FastAPI:
     settings = load_settings()
-    llm = OllamaClient(settings.llm_base_url, settings.llm_model, settings.embed_model, settings.request_timeout_s)
-    memory = MemoryStore.local(settings.qdrant_path, settings.collection, llm.embed)
+    ollama = OllamaClient(settings.llm_base_url, settings.llm_model, settings.embed_model, settings.request_timeout_s)
+    gemini = (
+        GeminiClient(
+            settings.gemini_api_key,
+            settings.gemini_model,
+            settings.gemini_base_url,
+            settings.request_timeout_s,
+        )
+        if settings.gemini_api_key
+        else None
+    )
+    llm = ChatRouter(ollama, gemini, settings.vision_model)
+    memory = MemoryStore.local(settings.qdrant_path, settings.collection, ollama.embed)
     app = create_app(settings, llm, memory)
 
     @app.on_event("startup")

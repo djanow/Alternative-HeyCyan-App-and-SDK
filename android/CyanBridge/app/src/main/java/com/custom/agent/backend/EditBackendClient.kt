@@ -1,6 +1,7 @@
 package com.custom.agent.backend
 
 import android.content.Context
+import android.util.Base64
 import com.custom.agent.core.AgentLogStore
 import com.custom.agent.core.AgentPrefs
 import com.google.gson.JsonArray
@@ -111,6 +112,64 @@ class EditBackendClient(context: Context, private val prefs: AgentPrefs) {
                 emptyList()
             }
         }
+    }
+
+    suspend fun transcribe(pcm: ShortArray, language: String = "fr"): String? {
+        if (!isEnabled() || pcm.isEmpty()) return null
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val wav = encodeWav(pcm)
+                val body = JsonObject().apply {
+                    addProperty("audio_base64", Base64.encodeToString(wav, Base64.NO_WRAP))
+                    addProperty("language", language)
+                }
+                val connection = open("POST", "/stt", timeoutMs = 120_000)
+                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                val response = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                connection.disconnect()
+                if (code !in 200..299) error("HTTP $code : ${response.take(200)}")
+                JsonParser.parseString(response).asJsonObject.get("text")?.takeIf { it.isJsonPrimitive }?.asString?.trim()
+            }.getOrElse { error ->
+                logFailure("STT PC impossible", error)
+                null
+            }
+        }
+    }
+
+    private fun encodeWav(pcm: ShortArray): ByteArray {
+        val dataSize = pcm.size * 2
+        val out = ByteArray(44 + dataSize)
+        fun putInt(offset: Int, value: Int) {
+            out[offset] = (value and 0xff).toByte()
+            out[offset + 1] = ((value shr 8) and 0xff).toByte()
+            out[offset + 2] = ((value shr 16) and 0xff).toByte()
+            out[offset + 3] = ((value shr 24) and 0xff).toByte()
+        }
+        fun putShort(offset: Int, value: Int) {
+            out[offset] = (value and 0xff).toByte()
+            out[offset + 1] = ((value shr 8) and 0xff).toByte()
+        }
+        "RIFF".toByteArray().copyInto(out, 0)
+        putInt(4, 36 + dataSize)
+        "WAVE".toByteArray().copyInto(out, 8)
+        "fmt ".toByteArray().copyInto(out, 12)
+        putInt(16, 16)
+        putShort(20, 1)
+        putShort(22, 1)
+        putInt(24, 16_000)
+        putInt(28, 32_000)
+        putShort(32, 2)
+        putShort(34, 16)
+        "data".toByteArray().copyInto(out, 36)
+        putInt(40, dataSize)
+        var offset = 44
+        for (sample in pcm) {
+            out[offset++] = (sample.toInt() and 0xff).toByte()
+            out[offset++] = ((sample.toInt() shr 8) and 0xff).toByte()
+        }
+        return out
     }
 
     fun enqueueUpsert(
