@@ -5,8 +5,8 @@ Il distingue ce qui est validé sur émulateur, ce qui demande le téléphone et
 
 ## Démarrage en 60 secondes
 
-1. Installe l'APK `Édit .34` (application `com.fersaiyan.cyanbridge.edit`).
-2. Ouvre l'icône **Édit .34**. L'accueil s'appelle **Assistant** et affiche directement :
+1. Installe l'APK `Édit .35` (application `com.fersaiyan.cyanbridge.edit`).
+2. Ouvre l'icône **Édit .35**. L'accueil s'appelle **Assistant** et affiche directement :
    **Parler**, **Gemini Live**, **Discussion**, **Lunettes**, **Historique**, **Brief du jour**,
    **Configurer le wake word** et **Réglages**.
 3. Les onglets visibles sont **Accueil**, **Lunettes**, **Discussion**, **Historique**.

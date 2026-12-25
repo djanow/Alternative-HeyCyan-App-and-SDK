@@ -10,6 +10,42 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Summarize
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.sp
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +86,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -77,6 +115,63 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+
+private val EditLightColors = lightColorScheme(
+    primary = Color(0xFF0E625C),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFC9EAE4),
+    onPrimaryContainer = Color(0xFF00201D),
+    secondary = Color(0xFFB45B35),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFFFDCCB),
+    onSecondaryContainer = Color(0xFF3A0B00),
+    tertiary = Color(0xFF7A5B00),
+    onTertiary = Color.White,
+    background = Color(0xFFF7F3EA),
+    onBackground = Color(0xFF1E1B17),
+    surface = Color(0xFFFFFBF4),
+    onSurface = Color(0xFF1E1B17),
+    surfaceVariant = Color(0xFFEDE5D8),
+    onSurfaceVariant = Color(0xFF4E463B),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFFCF8EF),
+    surfaceContainer = Color(0xFFF5F0E5),
+    surfaceContainerHigh = Color(0xFFEFE9DC),
+    surfaceContainerHighest = Color(0xFFE9E2D5),
+    outline = Color(0xFF81776A),
+    outlineVariant = Color(0xFFD4C8B8),
+    error = Color(0xFFB3261E),
+    onError = Color.White,
+)
+
+private val EditDarkColors = darkColorScheme(
+    primary = Color(0xFF7FD6CD),
+    onPrimary = Color(0xFF003733),
+    primaryContainer = Color(0xFF0A4B47),
+    onPrimaryContainer = Color(0xFFC9EAE4),
+    secondary = Color(0xFFF2A07A),
+    onSecondary = Color(0xFF4A1A00),
+    secondaryContainer = Color(0xFF6E341D),
+    onSecondaryContainer = Color(0xFFFFDCCB),
+    tertiary = Color(0xFFECCB69),
+    onTertiary = Color(0xFF3F2E00),
+    background = Color(0xFF12110F),
+    onBackground = Color(0xFFE9E2D7),
+    surface = Color(0xFF1B1916),
+    onSurface = Color(0xFFE9E2D7),
+    surfaceVariant = Color(0xFF2A2723),
+    onSurfaceVariant = Color(0xFFD0C6B7),
+    surfaceContainerLowest = Color(0xFF0D0C0B),
+    surfaceContainerLow = Color(0xFF191714),
+    surfaceContainer = Color(0xFF1F1C18),
+    surfaceContainerHigh = Color(0xFF2A2620),
+    surfaceContainerHighest = Color(0xFF353029),
+    outline = Color(0xFF968B7D),
+    outlineVariant = Color(0xFF4A453E),
+    error = Color(0xFFFFB4AB),
+    onError = Color(0xFF690005),
+)
 
 class AgentActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -133,7 +228,6 @@ private fun AgentScreen() {
     val logs by AgentLogStore.entries.collectAsState()
 
     var selectedTab by remember { mutableStateOf(0) }
-    var showSettingsMenu by remember { mutableStateOf(false) }
     var briefBusy by remember { mutableStateOf(false) }
     var chatBusy by remember { mutableStateOf(false) }
     var memorySyncBusy by remember { mutableStateOf(false) }
@@ -552,40 +646,66 @@ private fun AgentScreen() {
         }
     }
 
+    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) EditDarkColors else EditLightColors) {
+    val isSubpage = selectedTab in listOf(1, 3, 4, 7)
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Édit") }) },
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = {
+                    val pageTitle = when (selectedTab) {
+                        2 -> "Lunettes"
+                        5 -> "Historique"
+                        6 -> "Discussion"
+                        8, 1, 3, 4, 7 -> "Réglages"
+                        else -> null
+                    }
+                    if (pageTitle != null) {
+                        Text(pageTitle, fontWeight = FontWeight.SemiBold)
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "Édit",
+                                fontFamily = FontFamily.Serif,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 28.sp,
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Box(
+                                Modifier
+                                    .size(8.dp)
+                                    .background(
+                                        if (backendOnline == true) Color(0xFF2D9C68) else MaterialTheme.colorScheme.outline,
+                                        CircleShape,
+                                    )
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                if (backendOnline == true) "PC en ligne" else "Mode local",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                },
+                navigationIcon = {
+                    if (isSubpage) {
+                        TextButton(onClick = { selectedTab = 8 }) { Text("← Retour") }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background,
+                ),
+            )
+        },
+        bottomBar = {
+            AgentBottomBar(selectedTab) { target ->
+                selectedTab = target
+            }
+        },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            AgentStatusCard(
-                deviceStatus,
-                vlmStatus.state,
-                vlmStatus.modelName,
-                serviceRunning,
-                serviceMessage,
-                gestureRunning,
-                gestureMessage,
-                useRemote = useRemote,
-                backendOnline = backendOnline,
-                backendEnabled = editBackendEnabled,
-            )
-            val visibleTabs = listOf(0 to "Accueil", 2 to "Lunettes", 6 to "Discussion", 5 to "Historique")
-            if (selectedTab in visibleTabs.map { it.first }) {
-                ScrollableTabRow(
-                    selectedTabIndex = visibleTabs.indexOfFirst { it.first == selectedTab }.coerceAtLeast(0),
-                    edgePadding = 16.dp,
-                ) {
-                    visibleTabs.forEach { (index, title) ->
-                        Tab(selected = selectedTab == index, onClick = { selectedTab = index }, text = { Text(title) })
-                    }
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(onClick = { selectedTab = 0 }) { Text("← Retour") }
-                }
-            }
             Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp)) {
                 when (selectedTab) {
                     0 -> DashboardTab(
@@ -606,7 +726,6 @@ private fun AgentScreen() {
                         cachedMemories = cachedMemories,
                         onSyncMemory = { syncMemory() },
                         onOpenHistory = { selectedTab = 5 },
-                        onOpenSettings = { showSettingsMenu = true },
                         onOpenGeminiLive = { context.startActivity(AppRoute.GEMINI_LIVE.intent(context)) },
                         onOpenDiscussion = { selectedTab = 6 },
                         onOpenGlasses = { selectedTab = 2 },
@@ -773,6 +892,15 @@ private fun AgentScreen() {
                         busy = chatBusy,
                         onSend = { sendChat(it) },
                     )
+                    8 -> SettingsHubTab(
+                        wakePhrase = wakePhrase,
+                        serviceRunning = serviceRunning,
+                        onOpenWake = { selectedTab = 1 },
+                        onOpenControls = { selectedTab = 3 },
+                        onOpenModels = { selectedTab = 4 },
+                        onOpenTasker = { context.startActivity(AppRoute.EXTERNAL_ASSISTANT_SETUP.intent(context)) },
+                        onOpenDebug = { selectedTab = 7 },
+                    )
                     else -> DebugTab(
                         logs = logs,
                         onTestGeminiApp = {
@@ -820,29 +948,6 @@ private fun AgentScreen() {
                 }
             }
         }
-    }
-
-    if (showSettingsMenu) {
-        AlertDialog(
-            onDismissRequest = { showSettingsMenu = false },
-            title = { Text("Réglages") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { showSettingsMenu = false; selectedTab = 1 }, modifier = Modifier.fillMaxWidth()) { Text("Mot-clé et écoute") }
-                    OutlinedButton(onClick = { showSettingsMenu = false; selectedTab = 3 }, modifier = Modifier.fillMaxWidth()) { Text("Contrôles") }
-                    OutlinedButton(onClick = { showSettingsMenu = false; selectedTab = 4 }, modifier = Modifier.fillMaxWidth()) { Text("Modèles") }
-                    OutlinedButton(
-                        onClick = {
-                            showSettingsMenu = false
-                            context.startActivity(AppRoute.EXTERNAL_ASSISTANT_SETUP.intent(context))
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Tasker / automatisation") }
-                    OutlinedButton(onClick = { showSettingsMenu = false; selectedTab = 7 }, modifier = Modifier.fillMaxWidth()) { Text("Debug") }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showSettingsMenu = false }) { Text("Fermer") } },
-        )
     }
 
     if (showWakeWordDialog) {
@@ -916,6 +1021,7 @@ private fun AgentScreen() {
                 ) { Text("Annuler") }
             },
         )
+    }
     }
 }
 
@@ -1004,7 +1110,6 @@ private fun DashboardTab(
     cachedMemories: Int,
     onSyncMemory: () -> Unit,
     onOpenHistory: () -> Unit,
-    onOpenSettings: () -> Unit,
     onOpenGeminiLive: () -> Unit,
     onOpenDiscussion: () -> Unit,
     onOpenGlasses: () -> Unit,
@@ -1020,147 +1125,317 @@ private fun DashboardTab(
     val glassesConnected = glassesStatus.get("ble_connected")?.asBoolean == true
     val glassesBattery = glassesStatus.get("glasses_battery_percent")?.takeIf { !it.isJsonNull }?.asInt
     val phoneBattery = glassesStatus.get("phone_battery_percent")?.takeIf { !it.isJsonNull }?.asInt
-    val freeRam = glassesStatus.get("free_ram_mb")?.takeIf { !it.isJsonNull }?.asInt
-    val selected = glassesStatus.get("selected_glasses")?.takeIf { it.isJsonPrimitive }?.asString ?: "?"
-    val brain = when {
-        useRemote -> "Cerveau PC"
-        vlmState == VlmState.READY -> "VLM local"
-        localPath.isNotBlank() -> "Local à charger"
-        else -> "Mode démo"
-    }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Édit", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Text(
-                            if (serviceRunning) "À l’écoute — « $wakePhrase »" else "Prête quand tu veux",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    Text(
-                        if (serviceRunning) "ON" else "OFF",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = if (serviceRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onTalk, modifier = Modifier.weight(1f)) { Text("Parler") }
-                    OutlinedButton(onClick = { onWakeChange(!wakeEnabled) }, modifier = Modifier.weight(1f)) {
-                        Text(if (wakeEnabled) "Couper" else "Wake word")
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onConfigureWake, modifier = Modifier.weight(1f)) {
-                        Text("Configurer le wake word")
-                    }
-                    OutlinedButton(onClick = onOpenSettings, modifier = Modifier.weight(1f)) {
-                        Text("Réglages")
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onOpenGeminiLive, modifier = Modifier.weight(1f)) { Text("Gemini Live") }
-                    OutlinedButton(onClick = onOpenDiscussion, modifier = Modifier.weight(1f)) { Text("Discussion") }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onOpenGlasses, modifier = Modifier.weight(1f)) { Text("Lunettes") }
-                    OutlinedButton(onClick = onOpenHistory, modifier = Modifier.weight(1f)) { Text("Historique") }
-                }
-                if (serviceRunning) {
-                    Text(serviceMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                }
+    val selected = glassesStatus.get("selected_glasses")?.takeIf { it.isJsonPrimitive }?.asString
+        ?.takeUnless { it.isBlank() || it.equals("unknown", ignoreCase = true) } ?: "Aucune"
+    val brain = brainLabel(useRemote, backendOnline, vlmState, null, backendEnabled)
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        VoiceHero(
+            serviceRunning = serviceRunning,
+            serviceMessage = serviceMessage,
+            wakePhrase = wakePhrase,
+            wakeEnabled = wakeEnabled,
+            onWakeChange = onWakeChange,
+            onTalk = onTalk,
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatusChip(
+                label = if (glassesConnected) "Lunettes connectées" else "Lunettes hors ligne",
+                detail = glassesBattery?.let { "$it %" } ?: selected,
+                active = glassesConnected,
+                modifier = Modifier.weight(1f),
+            )
+            StatusChip(
+                label = "Cerveau : ${if (useRemote) "PC" else "local"}",
+                detail = if (backendOnline == true) "en ligne" else if (useRemote) "hors ligne" else brain,
+                active = backendOnline == true || !useRemote,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onConfigureWake, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp)) {
+                Text("Configurer le wake word")
             }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MiniStatusCard(
-                "Lunettes",
-                if (glassesConnected) "Connectées" else "Hors ligne",
-                glassesBattery?.let { "$it % • $selected" } ?: selected,
-                Modifier.weight(1f),
-            )
-            MiniStatusCard(
-                "PC",
-                when (backendOnline) {
-                    true -> "En ligne"
-                    false -> "Hors ligne"
-                    null -> "Vérification…"
-                },
-                if (backendEnabled) brain else "Mémoire PC coupée",
-                Modifier.weight(1f),
+            Spacer(Modifier.weight(1f))
+            Text(
+                if (serviceRunning) "Écoute active" else "Écoute arrêtée",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (serviceRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MiniStatusCard("Téléphone", "${phoneBattery?.let { "$it %" } ?: "—"}", "RAM libre ${freeRam?.let { "$it Mo" } ?: "?"}", Modifier.weight(1f))
-            MiniStatusCard(
-                "Mémoire",
-                "${notes.size} souvenir${if (notes.size > 1) "s" else ""}",
-                "cache PC $cachedMemories élément${if (cachedMemories > 1) "s" else ""}",
-                Modifier.weight(1f),
+        Text("Raccourcis", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FeatureTile(
+                title = "Gemini Live",
+                subtitle = "Conversation vocale et vision",
+                icon = Icons.Outlined.AutoAwesome,
+                onClick = onOpenGeminiLive,
+                modifier = Modifier.weight(1f),
+            )
+            FeatureTile(
+                title = "Discussion",
+                subtitle = "Écrire à Édit",
+                icon = Icons.Outlined.ChatBubbleOutline,
+                onClick = onOpenDiscussion,
+                modifier = Modifier.weight(1f),
             )
         }
-        SectionTitle("Actions rapides")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FeatureTile(
+                title = "Lunettes",
+                subtitle = if (glassesConnected) "Batterie $glassesBattery %" else "Connecter les lunettes",
+                icon = Icons.Outlined.Visibility,
+                onClick = onOpenGlasses,
+                modifier = Modifier.weight(1f),
+            )
+            FeatureTile(
+                title = "Historique",
+                subtitle = "Journal et souvenirs",
+                icon = Icons.Outlined.History,
+                onClick = onOpenHistory,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Text("Aujourd'hui", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onDictate, modifier = Modifier.weight(1f)) { Text("Dicter une note") }
             Button(onClick = onBrief, enabled = !briefBusy, modifier = Modifier.weight(1f)) {
                 Text(if (briefBusy) "Brief…" else "Brief du jour")
             }
+            OutlinedButton(onClick = onDictate, modifier = Modifier.weight(1f)) {
+                Text("Dicter une note")
+            }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onSummarizeDay, modifier = Modifier.weight(1f)) { Text("Résumer la journée") }
-            OutlinedButton(onClick = onOpenHistory, modifier = Modifier.weight(1f)) { Text("Historique") }
+        SwitchRow(
+            "Journal de journée",
+            "Transcrit les conversations et garde le wake word actif. Coupe-le si tu ne veux que les commandes.",
+            journalEnabled,
+            onJournalChange,
+        )
+        if (notes.isNotEmpty()) {
+            Text("Derniers souvenirs", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            notes.take(3).forEach { note ->
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Text(note.title.ifBlank { "Souvenir" }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Text(note.content.take(180), style = MaterialTheme.typography.bodySmall, maxLines = 3)
+                    }
+                }
+            }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onOpenSettings, modifier = Modifier.weight(1f)) { Text("Réglages") }
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Mémoire", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "$cachedMemories souvenirs disponibles hors ligne. Le PC garde la mémoire longue et l'historique Obsidian.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                OutlinedButton(onClick = onSyncMemory, enabled = !memorySyncBusy) {
+                    Text(if (memorySyncBusy) "Synchronisation…" else "Synchroniser la mémoire PC")
+                }
+            }
         }
         if (!useRemote) {
             Button(onClick = onUsePcBrain, modifier = Modifier.fillMaxWidth()) {
                 Text("Activer le cerveau PC")
             }
             Text(
-                "Le backend PC fournit le LLM et la mémoire longue ; sans lui, Édit reste en mode déterministe.",
+                "Le PC apporte le LLM, le STT, la mémoire longue et la voix naturelle.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
-                onClick = onSyncMemory,
-                enabled = !memorySyncBusy,
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(if (memorySyncBusy) "Synchronisation…" else "Synchroniser la mémoire PC")
+        TextButton(onClick = onSummarizeDay) { Text("Résumer la journée") }
+    }
+}
+
+@Composable
+private fun VoiceHero(
+    serviceRunning: Boolean,
+    serviceMessage: String,
+    wakePhrase: String,
+    wakeEnabled: Boolean,
+    onWakeChange: (Boolean) -> Unit,
+    onTalk: () -> Unit,
+) {
+    val pulse = rememberInfiniteTransition(label = "voice-pulse")
+    val ringScale by pulse.animateFloat(
+        initialValue = 0.86f,
+        targetValue = 1.16f,
+        animationSpec = infiniteRepeatable(tween(2200), RepeatMode.Reverse),
+        label = "ring-scale",
+    )
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(30.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(Color(0xFF0C4F4A), Color(0xFF123B39), Color(0xFF17332F))
+                )
+            )
+            .padding(22.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "ASSISTANTE",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White.copy(alpha = 0.7f),
+                    letterSpacing = 2.sp,
+                )
+                Spacer(Modifier.weight(1f))
+                Box(
+                    Modifier
+                        .size(7.dp)
+                        .background(if (serviceRunning) Color(0xFF8BE3B6) else Color.White.copy(alpha = 0.45f), CircleShape)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    if (serviceRunning) "À l'écoute" else "Prête",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.78f),
+                )
             }
-        }
-        Text(
-            "Copie les souvenirs du PC sur le téléphone pour les retrouver quand le PC est hors ligne.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        SwitchRow(
-            "Journal de journée",
-            "Transcrit tout ce qui est dit et garde le wake word actif.",
-            journalEnabled,
-            onJournalChange,
-        )
-        if (notes.isNotEmpty()) {
-            SectionTitle("Derniers souvenirs")
-            notes.take(3).forEach { note ->
-                Card(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                    Column(Modifier.padding(10.dp)) {
-                        Text(note.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Text("${note.type} • ${noteDate(note.createdAt)}", style = MaterialTheme.typography.labelSmall)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Bonjour Jean-Marc.",
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.Bold,
+                fontSize = 31.sp,
+                color = Color.White,
+            )
+            Text(
+                if (serviceRunning) "Je t'écoute. Dis « $wakePhrase »." else "Prête quand tu veux.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.78f),
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier
+                            .size(64.dp)
+                            .scale(ringScale)
+                            .background(Color.White.copy(alpha = 0.08f), CircleShape)
+                    )
+                    Button(
+                        onClick = onTalk,
+                        shape = CircleShape,
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                            containerColor = Color.White,
+                            contentColor = Color(0xFF0C4F4A),
+                        ),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+                    ) {
+                        Icon(Icons.Outlined.Mic, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Parler", fontWeight = FontWeight.SemiBold)
                     }
                 }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (wakeEnabled) "Wake word actif" else "Wake word coupé",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                    )
+                    Text(
+                        "« $wakePhrase »",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.7f),
+                    )
+                }
+                Switch(
+                    checked = wakeEnabled,
+                    onCheckedChange = onWakeChange,
+                    colors = androidx.compose.material3.SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = Color(0xFF67BEB5),
+                        uncheckedThumbColor = Color.White.copy(alpha = 0.75f),
+                        uncheckedTrackColor = Color.White.copy(alpha = 0.22f),
+                        uncheckedBorderColor = Color.White.copy(alpha = 0.35f),
+                    ),
+                )
+            }
+            if (serviceRunning && serviceMessage.isNotBlank()) {
+                Text(
+                    serviceMessage,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.6f),
+                )
             }
         }
-        AsterixTip(serviceRunning, glassesConnected, backendOnline, vlmState, useRemote, wakePhrase)
-        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun StatusChip(
+    label: String,
+    detail: String,
+    active: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = modifier,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                Modifier.size(7.dp).background(
+                    if (active) Color(0xFF2D9C68) else MaterialTheme.colorScheme.outline,
+                    CircleShape,
+                )
+            )
+            Column {
+                Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
+                Text(detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeatureTile(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = modifier,
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(
+                Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+            }
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+        }
     }
 }
 
@@ -1311,16 +1586,17 @@ private fun GlassesTab(
     onOpenCyanBridge: () -> Unit,
 ) {
     val connected = glassesStatus.get("ble_connected")?.asBoolean == true
-    val selected = glassesStatus.get("selected_glasses")?.takeIf { it.isJsonPrimitive }?.asString ?: "UNKNOWN"
+    val selected = glassesStatus.get("selected_glasses")?.takeIf { it.isJsonPrimitive }?.asString
+        ?.takeUnless { it.isBlank() || it.equals("unknown", ignoreCase = true) } ?: "Aucune"
     val battery = glassesStatus.get("glasses_battery_percent")?.takeIf { !it.isJsonNull }?.asInt
     val charging = glassesStatus.get("glasses_charging")?.takeIf { !it.isJsonNull }?.asBoolean == true
     val temperature = glassesStatus.get("glasses_temperature_c")?.takeIf { !it.isJsonNull }?.asDouble
     val phoneBattery = glassesStatus.get("phone_battery_percent")?.takeIf { !it.isJsonNull }?.asInt
     val freeRam = glassesStatus.get("free_ram_mb")?.takeIf { !it.isJsonNull }?.asInt
-    val glassesName = selected.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }
+    val glassesName = if (selected == "Aucune") "Aucune lunette appairée"
+    else selected.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
-        SectionTitle("Lunettes")
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
                 Text(
@@ -1329,7 +1605,7 @@ private fun GlassesTab(
                     fontWeight = FontWeight.SemiBold,
                     color = if (connected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                 )
-                Text("Lunettes sélectionnées : $glassesName", style = MaterialTheme.typography.bodyMedium)
+                Text(glassesName, style = MaterialTheme.typography.bodyMedium)
                 if (connected) {
                     Text(
                         "Batterie lunettes : ${battery?.let { "$it %" } ?: "—"}" +
@@ -1699,7 +1975,16 @@ private fun HistoryTab(
         contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item { SectionTitle("Notes nommées (${notes.size})") }
+        if (notes.isEmpty() && ocrRows.isEmpty()) {
+            item {
+                EmptyState(
+                    icon = Icons.Outlined.History,
+                    title = "Rien à relire pour l’instant",
+                    text = "Dicte une note ou demande une photo : les résumés, OCR et souvenirs apparaîtront ici.",
+                )
+            }
+        } else {
+        item { SectionTitle("Notes (${notes.size})") }
         if (notes.isEmpty()) {
             item { EmptyLine("Aucune transcription ni note enregistrée.") }
         }
@@ -1722,13 +2007,14 @@ private fun HistoryTab(
             item { EmptyLine("Aucun OCR enregistré.") }
         }
         items(ocrRows, key = { "o${it.id}" }) { row ->
-            Card(Modifier.fillMaxWidth()) {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(12.dp)) {
                     Text(noteDate(row.createdAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     Text(row.text.ifBlank { "(texte vide)" }, style = MaterialTheme.typography.bodySmall, maxLines = 6)
                     Text(row.imagePath, style = MaterialTheme.typography.labelSmall)
                 }
             }
+        }
         }
     }
 }
@@ -1741,9 +2027,14 @@ private fun DiscussionTab(
 ) {
     var input by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().padding(vertical = 12.dp)) {
-        SectionTitle("Discussion")
         if (chatMessages.isEmpty()) {
-            EmptyLine("Dis bonjour à Édit : la conversation s’affiche ici et reste enregistrée.")
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                EmptyState(
+                    icon = Icons.Outlined.ChatBubbleOutline,
+                    title = "Commence une conversation",
+                    text = "Écris à Édit ou reviens à l’accueil pour lui parler à voix haute. Les échanges restent enregistrés.",
+                )
+            }
         }
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -1785,6 +2076,7 @@ private fun DiscussionTab(
                 placeholder = { Text("Écrire à Édit…") },
                 maxLines = 4,
                 enabled = !busy,
+                shape = RoundedCornerShape(22.dp),
             )
             Button(
                 onClick = {
@@ -1855,6 +2147,24 @@ private fun DebugTab(
 }
 
 @Composable
+private fun EmptyState(icon: ImageVector, title: String, text: String) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            Modifier.size(64.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(30.dp))
+        }
+        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
+
+@Composable
 private fun SectionTitle(text: String) {
     Text(
         text,
@@ -1903,3 +2213,124 @@ private fun AgentField(
 
 private fun noteDate(timestamp: Long): String =
     SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date(timestamp))
+
+
+@Composable
+private fun AgentBottomBar(selectedTab: Int, onSelect: (Int) -> Unit) {
+    val destinations = listOf(
+        Triple(0, "Accueil", Icons.Outlined.Mic),
+        Triple(2, "Lunettes", Icons.Outlined.Visibility),
+        Triple(6, "Discussion", Icons.Outlined.ChatBubbleOutline),
+        Triple(5, "Historique", Icons.Outlined.History),
+        Triple(8, "Réglages", Icons.Outlined.Settings),
+    )
+    NavigationBar(
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+    ) {
+        destinations.forEach { (index, label, icon) ->
+            NavigationBarItem(
+                selected = selectedTab == index,
+                onClick = { onSelect(index) },
+                modifier = Modifier.semantics { contentDescription = label },
+                icon = { Icon(icon, contentDescription = null) },
+                label = { Text(label, maxLines = 1) },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsHubTab(
+    wakePhrase: String,
+    serviceRunning: Boolean,
+    onOpenWake: () -> Unit,
+    onOpenControls: () -> Unit,
+    onOpenModels: () -> Unit,
+    onOpenTasker: () -> Unit,
+    onOpenDebug: () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            "Configure Édit sans quitter l’essentiel.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        SettingsRow(
+            title = "Mot-clé et écoute",
+            subtitle = "« $wakePhrase » · ${if (serviceRunning) "écoute active" else "écoute arrêtée"}",
+            icon = Icons.Outlined.Mic,
+            onClick = onOpenWake,
+        )
+        SettingsRow(
+            title = "Contrôles",
+            subtitle = "Voix, journal, caméra, mémoire, automatisation",
+            icon = Icons.Outlined.Settings,
+            onClick = onOpenControls,
+        )
+        SettingsRow(
+            title = "Modèles",
+            subtitle = "VLM local et cerveau sur le PC",
+            icon = Icons.Outlined.AutoAwesome,
+            onClick = onOpenModels,
+        )
+        SettingsRow(
+            title = "Tasker et plugins",
+            subtitle = "Automatisation du téléphone et des lunettes",
+            icon = Icons.Outlined.Summarize,
+            onClick = onOpenTasker,
+        )
+        SettingsRow(
+            title = "Debug",
+            subtitle = "Tests, outils bruts et journaux",
+            icon = Icons.Outlined.EditNote,
+            onClick = onOpenDebug,
+        )
+    }
+}
+
+@Composable
+private fun SettingsRow(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(
+                Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.outline)
+        }
+    }
+}

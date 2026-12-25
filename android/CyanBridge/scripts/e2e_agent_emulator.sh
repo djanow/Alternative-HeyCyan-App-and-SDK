@@ -42,7 +42,7 @@ tap_text() {
 import sys, xml.etree.ElementTree as ET
 target = sys.argv[2]
 for node in ET.parse(sys.argv[1]).getroot().iter("node"):
-    if node.attrib.get("text") == target:
+    if node.attrib.get("text") == target or node.attrib.get("content-desc") == target:
         x1, y1, x2, y2 = map(int, node.attrib["bounds"].strip("[]").replace("][", ",").split(","))
         if x2 <= x1 or y2 <= y1:
             continue
@@ -143,8 +143,8 @@ sleep 2
 "$ADB" shell input swipe 540 1800 540 700 300
 sleep 2
 tap_text "Brief du jour"
-# With the PC brain enabled, a cold 7B model or an unreachable PC can delay the brief.
-sleep 90
+# With the PC brain enabled, a cold model plus the phone's journal STT can delay the brief.
+sleep 180
 "$ADB" logcat -d -t 3000 | grep -q '\[BRIEF\]' || fail "Brief did not run"
 pass "Brief du jour generated"
 no_crash "Brief"
