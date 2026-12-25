@@ -266,8 +266,14 @@ class AgentVoiceEngine(
     }
 
     private fun wakeGrammar(): String {
-        val phrase = WakeWordMatcher.normalize(wakePhrase()).ifBlank { "hey édit" }
-        return JSONArray().put(phrase).put("[unk]").toString()
+        val variants = WakeWordMatcher.variants(wakePhrase())
+            .map { WakeWordMatcher.normalize(it) }
+            .filter { it.isNotBlank() }
+            .ifEmpty { listOf("ok edit", "hey edit") }
+        return JSONArray().apply {
+            variants.forEach { put(it) }
+            put("[unk]")
+        }.toString()
     }
 
     private fun isWakeWord(text: String): Boolean = WakeWordMatcher.matches(text, wakePhrase())

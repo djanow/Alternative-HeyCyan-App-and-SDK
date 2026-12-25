@@ -118,10 +118,14 @@ for node in root.iter("node"):
 raise SystemExit(1)
 PY
 )" || fail "wake switch not found"
-"$ADB" shell input tap $switch
-sleep 5
-"$ADB" shell dumpsys activity services "$PKG" | grep -q 'AgentWakeService' || fail "wake service not running"
-pass "wake service starts"
+if "$ADB" shell dumpsys activity services "$PKG" | grep -q 'AgentWakeService'; then
+    pass "wake service starts"
+else
+    "$ADB" shell input tap $switch
+    sleep 5
+    "$ADB" shell dumpsys activity services "$PKG" | grep -q 'AgentWakeService' || fail "wake service not running"
+    pass "wake service starts"
+fi
 assert_text "Service d’écoute actif"
 # Vosk needs an emulator-native library; an arm64-only test APK on an x86_64 emulator logs a JNA
 # link error, so require the loaded grammar only when the APK ships x86_64 Vosk.

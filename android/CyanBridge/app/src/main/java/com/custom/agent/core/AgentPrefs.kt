@@ -16,7 +16,7 @@ class AgentPrefs(context: Context) {
         configureForkDefaults()
     }
 
-    val wakeWordEnabled = MutableStateFlow(prefs.getBoolean(KEY_WAKE_WORD, false))
+    val wakeWordEnabled = MutableStateFlow(prefs.getBoolean(KEY_WAKE_WORD, true))
     val autoOcrEnabled = MutableStateFlow(prefs.getBoolean(KEY_AUTO_OCR, true))
     val transcriptionEnabled = MutableStateFlow(prefs.getBoolean(KEY_TRANSCRIPTION, true))
     val journalEnabled = MutableStateFlow(prefs.getBoolean(KEY_JOURNAL, false))
@@ -24,7 +24,7 @@ class AgentPrefs(context: Context) {
     val faceMemoryEnabled = MutableStateFlow(prefs.getBoolean(KEY_FACE_MEMORY, false))
     val sceneMemoryEnabled = MutableStateFlow(prefs.getBoolean(KEY_SCENE_MEMORY, false))
     val autoSpeakEnabled = MutableStateFlow(prefs.getBoolean(KEY_AUTO_SPEAK, true))
-    val geminiAppEnabled = MutableStateFlow(prefs.getBoolean(KEY_GEMINI_APP, true))
+    val geminiAppEnabled = MutableStateFlow(prefs.getBoolean(KEY_GEMINI_APP, false))
     val skipMediaTranscription = MutableStateFlow(prefs.getBoolean(KEY_SKIP_MEDIA, true))
     val usePcTts = MutableStateFlow(prefs.getBoolean(KEY_USE_PC_TTS, true))
 
@@ -79,7 +79,7 @@ class AgentPrefs(context: Context) {
     /** One-time configuration for this personal fork: use the PC backend out of the box. */
     private fun configureForkDefaults() {
         val version = prefs.getInt(KEY_CONFIG_VERSION, 0)
-        if (version >= 2) return
+        if (version >= 3) return
         val editor = prefs.edit()
         if (version < 1) {
             editor.putBoolean(KEY_USE_REMOTE_VLM, true)
@@ -101,7 +101,13 @@ class AgentPrefs(context: Context) {
                 editor.putString(KEY_WAKE_PHRASE, "ok édit")
             }
         }
-        editor.putInt(KEY_CONFIG_VERSION, 2)
+        if (version < 3) {
+            // Existing installs must stop opening Google for general questions, and the wake
+            // word must be on by default for an assistant that listens for "ok édit".
+            editor.putBoolean(KEY_GEMINI_APP, false)
+            editor.putBoolean(KEY_WAKE_WORD, true)
+        }
+        editor.putInt(KEY_CONFIG_VERSION, 3)
         editor.apply()
     }
 

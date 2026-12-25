@@ -636,13 +636,17 @@ private fun AgentScreen() {
         if (backendOnline == true) syncMemory()
     }
     LaunchedEffect(Unit) {
-        if (prefs.wakeWordEnabled.value && serviceRunning.not() &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        ) {
-            ContextCompat.startForegroundService(
-                context,
-                Intent(context, AgentWakeService::class.java).setAction(AgentWakeService.ACTION_START),
-            )
+        if (prefs.wakeWordEnabled.value) {
+            val microphone = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+            if (!microphone) {
+                permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+            } else if (serviceRunning.not()) {
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, AgentWakeService::class.java).setAction(AgentWakeService.ACTION_START),
+                )
+            }
         }
     }
 

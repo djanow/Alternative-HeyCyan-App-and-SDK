@@ -5,8 +5,8 @@ Il distingue ce qui est validé sur émulateur, ce qui demande le téléphone et
 
 ## Démarrage en 60 secondes
 
-1. Installe l'APK `Édit .36` (application `com.fersaiyan.cyanbridge.edit`).
-2. Ouvre l'icône **Édit .36**. C'est le seul lanceur : CyanBridge classique n'a plus d'icône
+1. Installe l'APK `Édit .37` (application `com.fersaiyan.cyanbridge.edit`).
+2. Ouvre l'icône **Édit .37**. C'est le seul lanceur : CyanBridge classique n'a plus d'icône
    et ne s'ouvre que depuis Édit. L'accueil s'appelle **Assistant** et affiche directement :
    **Parler**, **Gemini Live**, **Discussion**, **Lunettes**, **Historique**, **Brief du jour**,
    **Configurer le wake word** et **Réglages**.
