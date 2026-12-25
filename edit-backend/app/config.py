@@ -28,8 +28,17 @@ class Settings:
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
     vision_model: str = "huihui_ai/qwen2.5-vl-abliterated:7b"
     whisper_bin: str = "/home/jeanm/.conda/envs/wan2gp/bin/whisper"
-    stt_model: str = "small"
+    stt_engine: str = "faster-whisper"
+    stt_model: str = "medium"
     stt_device: str = "cpu"
+    stt_compute_type: str = "int8"
+    stt_cpu_threads: int = 8
+    stt_prompt: str = "Conversation en français entre Jean-Marc et Édit."
+    tts_url: str = "http://127.0.0.1:8795/tts"
+    tts_voice: str = "estelle"
+    tts_timeout_s: float = 30.0
+    piper_bin: str = "/home/jeanm/.local/share/piper/piper"
+    piper_voice: str = "/home/jeanm/.local/share/piper/voices/fr_FR-siwis-medium.onnx"
 
 
 def load_settings() -> Settings:
@@ -49,6 +58,15 @@ def load_settings() -> Settings:
         gemini_base_url=os.getenv("EDIT_GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai").rstrip("/"),
         vision_model=os.getenv("EDIT_VISION_MODEL", "huihui_ai/qwen2.5-vl-abliterated:7b").strip(),
         whisper_bin=os.getenv("EDIT_WHISPER_BIN", "/home/jeanm/.conda/envs/wan2gp/bin/whisper").strip(),
-        stt_model=os.getenv("EDIT_STT_MODEL", "small").strip(),
+        stt_engine=os.getenv("EDIT_STT_ENGINE", "faster-whisper").strip(),
+        stt_model=os.getenv("EDIT_STT_MODEL", "medium").strip(),
         stt_device=os.getenv("EDIT_STT_DEVICE", "cpu").strip(),
+        stt_compute_type=os.getenv("EDIT_STT_COMPUTE_TYPE", "int8").strip(),
+        stt_cpu_threads=int(os.getenv("EDIT_STT_CPU_THREADS", "8")),
+        stt_prompt=os.getenv("EDIT_STT_PROMPT", "Conversation en français entre Jean-Marc et Édit.").strip(),
+        tts_url=os.getenv("EDIT_TTS_URL", "http://127.0.0.1:8795/tts").strip(),
+        tts_voice=os.getenv("EDIT_TTS_VOICE", "estelle").strip(),
+        tts_timeout_s=float(os.getenv("EDIT_TTS_TIMEOUT_S", "30")),
+        piper_bin=os.getenv("EDIT_PIPER_BIN", "/home/jeanm/.local/share/piper/piper").strip(),
+        piper_voice=os.getenv("EDIT_PIPER_VOICE", "/home/jeanm/.local/share/piper/voices/fr_FR-siwis-medium.onnx").strip(),
     )

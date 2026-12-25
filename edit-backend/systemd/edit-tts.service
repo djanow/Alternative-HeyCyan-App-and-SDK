@@ -1,0 +1,15 @@
+[Unit]
+Description=Édit natural French TTS (Kyutai Pocket TTS)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=PYTHONPATH=%h/.local/share/edit-tts
+Environment=HF_HOME=%h/.cache/huggingface
+ExecStart=%h/.conda/envs/wan2gp/bin/python -m pocket_tts serve --language french --default-voice estelle --host 127.0.0.1 --port 8795
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

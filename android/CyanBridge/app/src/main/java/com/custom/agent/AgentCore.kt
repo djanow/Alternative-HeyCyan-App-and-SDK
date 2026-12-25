@@ -26,7 +26,7 @@ class AgentCore private constructor(context: Context) {
     private val database = AgentDatabase.get(appContext)
     val repository = AgentRepository(database.agentDao(), editBackend)
     val ocrEngine = AgentOcrEngine(appContext)
-    val speaker = AgentSpeaker(appContext)
+    val speaker = AgentSpeaker(appContext, editBackend, prefs)
     val vlm = AgentVlmManager(appContext, prefs)
     val autoOcr = AgentAutoOcr(appContext, prefs, repository, ocrEngine)
     val tools = AgentTools(appContext, prefs, repository, autoOcr, speaker)

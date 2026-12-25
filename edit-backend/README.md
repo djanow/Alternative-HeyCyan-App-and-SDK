@@ -1,8 +1,9 @@
 # Édit backend (PC)
 
 Cerveau PC d'Édit : personnalité, mémoire vectorielle locale (Qdrant embarqué) et proxy
-OpenAI-compatible vers Ollama. Le téléphone reste la voix (`STT/TTS`) et le petit LLM local ;
-le PC apporte le LLM plus grand, la mémoire longue durée et la synthèse du journal.
+OpenAI-compatible vers Ollama. Le PC apporte le LLM plus grand, la mémoire longue durée, la
+synthèse du journal, le STT `faster-whisper` et une voix TTS neuronale française ; le téléphone
+garde un repli TTS Android et le wake local Vosk.
 
 ## Composants
 
@@ -10,7 +11,10 @@ le PC apporte le LLM plus grand, la mémoire longue durée et la synthèse du jo
 - **Embeddings** : `bge-m3` (multilingue, 1024 dimensions) via `/api/embed` d'Ollama.
 - **Mémoire** : Qdrant en mode embarqué (`QdrantClient(path=...)`), aucun serveur Qdrant à lancer.
 - **API** : FastAPI/Uvicorn, port `8787`, écoute sur l'adresse Tailscale (`100.111.33.89` par défaut dans l'unit systemd).
-- **Démarrage** : unité systemd utilisateur, activée au démarrage de la session PC.
+- **STT** : `faster-whisper` (modèle `medium`, CPU par défaut, mono-tâche avec 429 et repli Vosk).
+- **TTS** : Pocket TTS (Kyutai, voix française `estelle`) sur `127.0.0.1:8795`, proxifié par
+  `/tts` ; repli Piper si le service neuronal est indisponible.
+- **Démarrage** : unités systemd utilisateur, activées au démarrage de la session PC.
 
 ## Démarrage rapide
 
@@ -22,7 +26,8 @@ uv pip install --python .venv/bin/python -e '.[dev]'
 EDIT_HOST=127.0.0.1 EDIT_PORT=8787 .venv/bin/uvicorn app.main:app
 ```
 
-Modèles nécessaires dans Ollama :
+Le TTS neuronal se lance avec `edit-tts.service` (voir ci-dessous) et le paquet `pocket-tts`
+dans l'environnement qui fournit Torch. Modèles nécessaires dans Ollama :
 
 ```bash
 ollama pull huihui_ai/qwen2.5-vl-abliterated:7b
@@ -46,6 +51,33 @@ Copier `systemd/edit-backend.env.example` vers `~/.config/edit-backend/env`, pui
 | `EDIT_TOP_K` | `5` | Souvenirs injectés par requête |
 | `EDIT_API_TOKEN` | vide | Jeton Bearer exigé (sauf `/health`) |
 | `EDIT_MEMORY_ENABLED` | `1` | Active l'injection automatique de souvenirs |
+
+## Voix naturelle et STT
+
+Installer le paquet STT dans le venv du backend (déjà dans `pyproject.toml`) :
+
+```bash
+uv pip install --python .venv/bin/python faster-whisper 'av==16.1.0'
+```
+
+Installer le service TTS (paquet `pocket-tts` dans l'environnement qui a Torch, copié dans
+`~/.local/share/edit-tts`, voix française `estelle`) :
+
+```bash
+mkdir -p ~/.local/share/edit-tts
+cp -r ~/.cache/uv/archive-v0/xj8DiZ7FqWMiLYuQ/pocket_tts ~/.local/share/edit-tts/
+ln -sf "$PWD/systemd/edit-tts.service" ~/.config/systemd/user/edit-tts.service
+systemctl --user daemon-reload
+systemctl --user enable --now edit-tts.service
+```
+
+Le chemin `~/.cache/uv/archive-v0/...` est propre à l'installation locale ; adapter si le cache
+uv diffère. Vérification :
+
+```bash
+curl -sS -o /tmp/voice.wav -F 'text=Bonjour Jean-Marc, je suis Édit.'   -F 'voice_url=estelle' http://127.0.0.1:8795/tts
+curl -sS 'http://100.111.33.89:8787/tts?text=Bonjour%20Jean-Marc&voice=estelle'
+```
 
 ## Installer le démarrage automatique
 
@@ -72,6 +104,9 @@ Le pare-feu peut rester fermé : le tailnet donne déjà l'accès privé.
 | POST | `/memory/search` | Recherche vectorielle `{query, top_k, kind?}` |
 | GET | `/memory/export?since=&limit=` | Export incrémental pour synchroniser le téléphone |
 | GET | `/memory/stats` | Nombre de points |
+| POST | `/stt` | WAV base64 → texte (faster-whisper, mono-tâche) |
+| GET | `/tts?text=&voice=` | Synthèse neuronale française (WAV), repli Piper |
+| POST | `/obsidian/sync` | Recopie les souvenirs dans le coffre Obsidian |
 | POST | `/journal/summarize` | Résume une transcription de journée et l'enregistre |
 | POST | `/v1/chat/completions` | Proxy OpenAI-compatible avec injection des souvenirs ; `stream` supporté |
 

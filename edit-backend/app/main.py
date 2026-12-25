@@ -5,13 +5,16 @@ from __future__ import annotations
 import asyncio
 import base64
 import os
+import re
 import subprocess
 import tempfile
+import threading
 from pathlib import Path
 from typing import Any
 
+import httpx
 from fastapi import Body, FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from .config import Settings, load_settings
@@ -51,6 +54,41 @@ class SttRequest(BaseModel):
 # A single Whisper process loads ~2 GB; the phone can send journal/command audio continuously.
 # Only one may run at a time; excess requests get 429 and the phone keeps its Vosk fallback.
 _STT_BUSY = False
+_STT_MODEL = None
+_STT_MODEL_LOCK = threading.Lock()
+
+
+def _faster_whisper_model(settings: Settings):
+    """Load the faster-whisper model once and keep it warm for the phone's audio."""
+    global _STT_MODEL
+    if _STT_MODEL is None:
+        with _STT_MODEL_LOCK:
+            if _STT_MODEL is None:
+                from faster_whisper import WhisperModel
+
+                _STT_MODEL = WhisperModel(
+                    settings.stt_model,
+                    device=settings.stt_device,
+                    compute_type=settings.stt_compute_type,
+                    cpu_threads=settings.stt_cpu_threads,
+                )
+    return _STT_MODEL
+
+
+def _piper_synthesize(text: str, settings: Settings) -> bytes:
+    with tempfile.TemporaryDirectory() as folder:
+        wav = Path(folder) / "tts.wav"
+        command = [
+            settings.piper_bin,
+            "--model",
+            settings.piper_voice,
+            "--output_file",
+            str(wav),
+        ]
+        result = subprocess.run(command, input=text, capture_output=True, text=True, timeout=30, check=False)
+        if result.returncode != 0 or not wav.exists():
+            raise RuntimeError((result.stderr or result.stdout or "Piper a échoué")[-300:])
+        return wav.read_bytes()
 
 
 def _last_user_text(messages: list[dict[str, Any]]) -> str:
@@ -117,6 +155,8 @@ def create_app(settings: Settings, llm: OllamaClient, memory: MemoryStore) -> Fa
                 "model": settings.gemini_model,
             },
             "vision_model": settings.vision_model,
+            "stt": {"engine": settings.stt_engine, "model": settings.stt_model, "device": settings.stt_device},
+            "tts": {"url": settings.tts_url, "voice": settings.tts_voice},
         }
 
     @app.get("/persona")
@@ -168,6 +208,18 @@ def create_app(settings: Settings, llm: OllamaClient, memory: MemoryStore) -> Fa
             with tempfile.TemporaryDirectory() as folder:
                 wav = Path(folder) / "audio.wav"
                 wav.write_bytes(audio)
+                if settings.stt_engine == "faster-whisper":
+                    model = _faster_whisper_model(settings)
+                    segments, _info = model.transcribe(
+                        str(wav),
+                        language=language,
+                        beam_size=5,
+                        vad_filter=True,
+                        condition_on_previous_text=False,
+                        temperature=0.0,
+                        initial_prompt=settings.stt_prompt or None,
+                    )
+                    return " ".join(segment.text.strip() for segment in segments).strip()
                 command = [
                     settings.whisper_bin,
                     str(wav),
@@ -204,6 +256,30 @@ def create_app(settings: Settings, llm: OllamaClient, memory: MemoryStore) -> Fa
         finally:
             _STT_BUSY = False
         return {"text": text}
+
+    @app.get("/tts")
+    async def tts(text: str, voice: str | None = None) -> Response:
+        clean = text.strip()
+        if not clean:
+            raise HTTPException(status_code=400, detail="Texte vide")
+        if len(clean) > 1200:
+            raise HTTPException(status_code=413, detail="Texte trop long pour la voix")
+        chosen = (voice or settings.tts_voice).strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", chosen):
+            chosen = settings.tts_voice
+        try:
+            async with httpx.AsyncClient(timeout=settings.tts_timeout_s) as client:
+                response = await client.post(settings.tts_url, data={"text": clean, "voice_url": chosen})
+            if response.status_code == 200 and response.content[:4] == b"RIFF":
+                return Response(content=response.content, media_type="audio/wav")
+            raise RuntimeError(f"Pocket TTS HTTP {response.status_code}")
+        except Exception as error:  # noqa: BLE001 - Piper reste un repli local
+            print(f"Édit TTS neuronal indisponible, repli Piper : {error}", flush=True)
+        try:
+            audio = await asyncio.to_thread(_piper_synthesize, clean, settings)
+        except Exception as error:  # noqa: BLE001
+            raise HTTPException(status_code=503, detail=f"TTS PC indisponible : {error}") from error
+        return Response(content=audio, media_type="audio/wav")
 
     @app.post("/obsidian/sync")
     async def obsidian_sync(since: float = 0.0, limit: int = 2000) -> dict[str, Any]:
@@ -333,6 +409,9 @@ def build_default_app() -> FastAPI:
                 print(f"Édit warmup ignoré : {error}", flush=True)
 
         asyncio.create_task(load())
+        if settings.stt_engine == "faster-whisper":
+            # Medium takes tens of seconds to load on CPU; do it while the phone is idle.
+            threading.Thread(target=lambda: _faster_whisper_model(settings), daemon=True).start()
 
     return app
 

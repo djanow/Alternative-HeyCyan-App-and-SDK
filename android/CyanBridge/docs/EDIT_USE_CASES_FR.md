@@ -5,8 +5,8 @@ Il distingue ce qui est validé sur émulateur, ce qui demande le téléphone et
 
 ## Démarrage en 60 secondes
 
-1. Installe l'APK `Édit .32` (application `com.fersaiyan.cyanbridge.edit`).
-2. Ouvre l'icône **Édit .32**. L'accueil s'appelle **Assistant** et affiche directement :
+1. Installe l'APK `Édit .34` (application `com.fersaiyan.cyanbridge.edit`).
+2. Ouvre l'icône **Édit .34**. L'accueil s'appelle **Assistant** et affiche directement :
    **Parler**, **Gemini Live**, **Discussion**, **Lunettes**, **Historique**, **Brief du jour**,
    **Configurer le wake word** et **Réglages**.
 3. Les onglets visibles sont **Accueil**, **Lunettes**, **Discussion**, **Historique**.
@@ -36,6 +36,24 @@ Elle passe par le relais CyanBridge et le micro/caméra des lunettes.
 
 Gemini Live et le reste ne sont pas la même chose : Live est une session vocale/vision continue
 avec Google ; Édit gère le wake, les commandes, le journal, la mémoire et l'historique.
+
+## Voix naturelle et STT
+
+- **STT** : le backend utilise `faster-whisper` (`medium`, CPU, mono-tâche) au lieu de l'ancien
+  `whisper small` par processus. Test : « Bonjour Jean-Marc, peux-tu me donner la météo de demain
+  s'il te plaît ? » transcrit exactement en ~3 s. Les requêtes simultanées reçoivent 429 et le
+  téléphone retombe sur Vosk.
+- **TTS** : la voix neuronale française **Pocket TTS `estelle`** est servie par
+  `edit-tts.service` sur `127.0.0.1:8795`, puis proxifiée par le backend `/tts` (~1,3 s). L'app
+  la joue avant le TTS Android ; si le PC est indisponible, elle revient au TTS Android.
+- **Réglage** : **Réglages → Contrôles → Voix naturelle PC (Pocket TTS)** ; **Debug → Tester TTS PC**.
+- **Intonation** : la voix neuronale apporte une prosodie naturelle ; la personnalité et la
+  ponctuation (points, virgules, exclamations) sont demandées au LLM. Il n'y a pas encore de
+  contrôle émotionnel explicite par étiquette (joie/colère/tristesse) : l'émotion passe par le
+  texte et le rythme. Pour les échanges les plus expressifs, Gemini Live reste la meilleure option.
+- **Prérequis PC** : `edit-backend.service` et `edit-tts.service` actifs ; le téléphone doit
+  joindre le backend Tailscale. Le premier chargement du modèle medium prend quelques dizaines de
+  secondes.
 
 ## Gemini comme réponse aux questions
 
@@ -181,7 +199,7 @@ Validé sur émulateur :
 
 Non validé ou dépendant du matériel :
 
-- micro réel du téléphone → Whisper, et latence perçue ;
+- micro réel du téléphone → Whisper medium, et latence perçue (mesurée ~3 s sur le PC) ;
 - version réelle de l'app Gemini sur ton téléphone (préremplissage/confirmation) ;
 - lunettes HeyCyan : SCO, caméra, LED, gestes, visages, photos/OCR ;
 - Tasker/AutoInput (installation et accessibilité) ;
@@ -190,9 +208,11 @@ Non validé ou dépendant du matériel :
 ## Limites connues
 
 - Le mode Journal capture aussi le son des vidéos et de l'arrière-plan.
-- Whisper small sur CPU prend plusieurs secondes par phrase ; les requêtes simultanées reçoivent 429
-  et retombent sur Vosk.
+- Whisper medium sur CPU prend ~3 s par phrase ; les requêtes simultanées reçoivent 429 et
+  retombent sur Vosk. Le modèle reste chargé en mémoire après le premier appel.
 - La diode des lunettes ne peut pas être désactivée logiciellement pendant une capture caméra.
 - L'ouverture de l'app Gemini ne garantit pas l'envoi automatique de la question.
 - Les réponses de Gemini app ne sont pas récupérées par Édit ; seule la question est historisée.
 - Le fact-checker n'est pas encore branché.
+- La voix neuronale n'a pas de contrôle émotionnel explicite ; l'intonation vient du modèle et
+  du texte.

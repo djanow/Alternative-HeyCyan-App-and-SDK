@@ -128,7 +128,8 @@ class AgentCommandRunner(
         appendLine("{\"answer\":\"réponse courte à lire à l'utilisateur\"} pour répondre sans outil.")
         appendLine("N'invente aucun outil. Un seul appel par réponse. Après chaque résultat d'outil, réponds soit par un nouvel outil, soit par la réponse finale.")
         appendLine("Si l'utilisateur demande de lire, d'identifier ou de photographier ce qu'il voit, utilise capture_photo puis run_ocr.")
-        appendLine("Toutes les réponses, y compris le champ answer, sont en français. Réponds en phrases courtes.")
+        appendLine("Toutes les réponses, y compris le champ answer, sont en français. Réponds en phrases courtes et naturelles, comme une conversation à voix haute.")
+        appendLine("Pour la voix : varie le rythme et la ponctuation (virgules, points, points d'interrogation et d'exclamation), sans listes, sans Markdown et sans didascalies entre parenthèses. Exprime l'émotion par les mots et le rythme, pas par des indications de jeu.")
         appendLine("Outils disponibles (schéma JSON) :")
         append(registry.describeForPrompt())
     }

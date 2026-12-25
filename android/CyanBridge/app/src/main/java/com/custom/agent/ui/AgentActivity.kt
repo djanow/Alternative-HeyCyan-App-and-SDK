@@ -107,6 +107,7 @@ private fun AgentScreen() {
     val autoSpeakEnabled by prefs.autoSpeakEnabled.collectAsState()
     val geminiAppEnabled by prefs.geminiAppEnabled.collectAsState()
     val skipMediaTranscription by prefs.skipMediaTranscription.collectAsState()
+    val usePcTts by prefs.usePcTts.collectAsState()
     val wakePhrase by prefs.wakePhrase.collectAsState()
     val ttsLanguage by prefs.ttsLanguage.collectAsState()
     val useRemote by prefs.useRemoteVlm.collectAsState()
@@ -677,6 +678,8 @@ private fun AgentScreen() {
                         onGeminiAppChange = prefs::setGeminiAppEnabled,
                         skipMediaTranscription = skipMediaTranscription,
                         onSkipMediaChange = prefs::setSkipMediaTranscription,
+                        usePcTts = usePcTts,
+                        onUsePcTtsChange = prefs::setUsePcTts,
                         journalEnabled = journalEnabled,
                         onJournalChange = { enabled -> if (enabled) startJournal() else stopJournal() },
                         onSummarizeDay = {
@@ -775,6 +778,17 @@ private fun AgentScreen() {
                         onTestGeminiApp = {
                             val opened = GeminiAppHandoff.open(context, "Question de test Édit")
                             AgentLogStore.info(if (opened) "Test app Gemini : ouverte" else "Test app Gemini : indisponible")
+                        },
+                        onTestPcTts = {
+                            scope.launch {
+                                val ok = runCatching {
+                                    core.speaker.speak(
+                                        "Bonjour Jean-Marc, je suis Édit. Tu m'entends mieux comme ça ?",
+                                        "fr",
+                                    )
+                                }.getOrDefault(false)
+                                AgentLogStore.info(if (ok) "Test TTS PC : OK" else "Test TTS PC : échec")
+                            }
                         },
                         onRunCommand = { command, onDone ->
                             scope.launch {
@@ -1399,6 +1413,8 @@ private fun ControlsTab(
     onGeminiAppChange: (Boolean) -> Unit,
     skipMediaTranscription: Boolean,
     onSkipMediaChange: (Boolean) -> Unit,
+    usePcTts: Boolean,
+    onUsePcTtsChange: (Boolean) -> Unit,
     journalEnabled: Boolean,
     onJournalChange: (Boolean) -> Unit,
     onSummarizeDay: () -> Unit,
@@ -1496,6 +1512,12 @@ private fun ControlsTab(
             onSceneMemoryChange,
         )
         AgentField(ttsLanguage, onTtsLanguageChange, "Langue TTS (fr)")
+        SwitchRow(
+            "Voix naturelle PC (Pocket TTS)",
+            "Lit les réponses en français avec la voix neuronale du PC (estelle) ; repli sur le TTS Android si le PC est indisponible.",
+            usePcTts,
+            onUsePcTtsChange,
+        )
         Spacer(Modifier.height(8.dp))
 
         SectionTitle("Capture & notes")
@@ -1784,6 +1806,7 @@ private fun DiscussionTab(
 private fun DebugTab(
     logs: List<com.custom.agent.core.AgentLogEntry>,
     onTestGeminiApp: () -> Unit,
+    onTestPcTts: () -> Unit,
     onRunCommand: (String, () -> Unit) -> Unit,
     onRunRawTool: (String) -> Unit,
     onClearLogs: () -> Unit,
@@ -1808,6 +1831,11 @@ private fun DebugTab(
             }
             OutlinedButton(onClick = onTestGeminiApp) {
                 Text("Tester l'app Gemini")
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onTestPcTts) {
+                Text("Tester TTS PC")
             }
         }
         AgentField(rawTool, { rawTool = it }, "Appel d'outil brut")

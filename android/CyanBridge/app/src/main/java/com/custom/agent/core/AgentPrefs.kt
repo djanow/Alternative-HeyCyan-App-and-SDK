@@ -26,6 +26,7 @@ class AgentPrefs(context: Context) {
     val autoSpeakEnabled = MutableStateFlow(prefs.getBoolean(KEY_AUTO_SPEAK, true))
     val geminiAppEnabled = MutableStateFlow(prefs.getBoolean(KEY_GEMINI_APP, true))
     val skipMediaTranscription = MutableStateFlow(prefs.getBoolean(KEY_SKIP_MEDIA, true))
+    val usePcTts = MutableStateFlow(prefs.getBoolean(KEY_USE_PC_TTS, true))
 
     val wakePhrase = MutableStateFlow(prefs.getString(KEY_WAKE_PHRASE, "ok édit") ?: "ok édit")
     val ttsLanguage = MutableStateFlow(prefs.getString(KEY_TTS_LANGUAGE, "fr") ?: "fr")
@@ -56,6 +57,7 @@ class AgentPrefs(context: Context) {
     fun setAutoSpeakEnabled(value: Boolean) = putBoolean(KEY_AUTO_SPEAK, value, autoSpeakEnabled)
     fun setGeminiAppEnabled(value: Boolean) = putBoolean(KEY_GEMINI_APP, value, geminiAppEnabled)
     fun setSkipMediaTranscription(value: Boolean) = putBoolean(KEY_SKIP_MEDIA, value, skipMediaTranscription)
+    fun setUsePcTts(value: Boolean) = putBoolean(KEY_USE_PC_TTS, value, usePcTts)
     fun setUseRemoteVlm(value: Boolean) = putBoolean(KEY_USE_REMOTE_VLM, value, useRemoteVlm)
     fun setLocalModelPath(value: String) = putString(KEY_LOCAL_MODEL_PATH, value, localModelPath)
     fun setRemoteBaseUrl(value: String) = putString(KEY_REMOTE_BASE_URL, value.trim(), remoteBaseUrl)
@@ -125,6 +127,7 @@ class AgentPrefs(context: Context) {
         const val KEY_AUTO_SPEAK = "auto_speak_enabled"
         const val KEY_GEMINI_APP = "gemini_app_enabled"
         const val KEY_SKIP_MEDIA = "skip_media_transcription"
+        const val KEY_USE_PC_TTS = "use_pc_tts"
         const val KEY_WAKE_PHRASE = "wake_phrase"
         const val KEY_TTS_LANGUAGE = "tts_language"
         const val KEY_USE_REMOTE_VLM = "use_remote_vlm"

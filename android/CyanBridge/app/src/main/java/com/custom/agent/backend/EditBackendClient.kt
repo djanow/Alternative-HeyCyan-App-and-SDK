@@ -1,6 +1,7 @@
 package com.custom.agent.backend
 
 import android.content.Context
+import android.net.Uri
 import android.util.Base64
 import com.custom.agent.core.AgentLogStore
 import com.custom.agent.core.AgentPrefs
@@ -112,6 +113,22 @@ class EditBackendClient(context: Context, private val prefs: AgentPrefs) {
                 emptyList()
             }
         }
+    }
+
+    fun ttsUrl(text: String, voice: String = "estelle"): String? {
+        if (!isEnabled() || text.isBlank()) return null
+        return runCatching {
+            Uri.parse(rootUrl().trimEnd('/') + "/tts").buildUpon()
+                .appendQueryParameter("text", text.take(700))
+                .appendQueryParameter("voice", voice)
+                .build()
+                .toString()
+        }.getOrNull()
+    }
+
+    fun ttsHeaders(): Map<String, String> {
+        val token = prefs.editBackendToken.value.trim()
+        return if (token.isBlank()) emptyMap() else mapOf("Authorization" to "Bearer $token")
     }
 
     suspend fun transcribe(pcm: ShortArray, language: String = "fr"): String? {
