@@ -5,8 +5,8 @@ Il distingue ce qui est validé sur émulateur, ce qui demande le téléphone et
 
 ## Démarrage en 60 secondes
 
-1. Installe l'APK `Édit .37` (application `com.fersaiyan.cyanbridge.edit`).
-2. Ouvre l'icône **Édit .37**. C'est le seul lanceur : CyanBridge classique n'a plus d'icône
+1. Installe l'APK `Édit .39` (application `com.fersaiyan.cyanbridge.edit`).
+2. Ouvre l'icône **Édit .39**. C'est le seul lanceur : CyanBridge classique n'a plus d'icône
    et ne s'ouvre que depuis Édit. L'accueil s'appelle **Assistant** et affiche directement :
    **Parler**, **Gemini Live**, **Discussion**, **Lunettes**, **Historique**, **Brief du jour**,
    **Configurer le wake word** et **Réglages**.
@@ -60,11 +60,13 @@ avec Google ; Édit gère le wake, les commandes, le journal, la mémoire et l'h
 
 Deux chemins sont disponibles :
 
-- **App Gemini / Google (expérimental)** : après « ok édit », une question générale est envoyée via
-  `TEXT_ASSIST` / deep link / partage à l'app Google ou Gemini. Validé sur émulateur : la question
-  est préremplie, mais Android ne fournit pas d'API officielle pour l'envoyer automatiquement.
-  Il peut falloir appuyer sur Envoyer. Les commandes locales (photo, OCR, note, journal, batterie,
-  lunettes, rappel, brief) ne sont pas envoyées à Gemini.
+- **App Gemini / web** : après « ok édit », une question générale ouvre l'app Gemini si elle est
+  installée, sinon `gemini.google.com` dans le navigateur. Le handoff n'ouvre plus Google Search
+  (`TEXT_ASSIST` a été retiré). La question est passée dans l'URL mais Android ne fournit pas
+  d'API officielle pour l'envoyer automatiquement ; il peut falloir appuyer sur Envoyer.
+  Les commandes locales (photo, OCR, note, journal, batterie, lunettes, rappel, brief) restent sur Édit.
+  Ce handoff ne fait pas d'appel au modèle Gemini API : sans clé valide, les réponses intégrées à
+  Édit restent assurées par le modèle local 3B.
 - **Gemini API (fiable)** : ajouter une clé Google AI Studio valide dans
   `~/.config/edit-backend/env` :
 

@@ -32,29 +32,24 @@ object GeminiAppHandoff {
     fun open(context: Context, query: String): Boolean {
         if (query.isBlank()) return false
         val encoded = Uri.encode(query)
+        val deepLink = Uri.parse("https://gemini.google.com/app?q=$encoded")
         val attempts = listOf(
-            Intent("com.google.android.googlequicksearchbox.TEXT_ASSIST").apply {
-                setPackage(GOOGLE_APP)
-                putExtra(Intent.EXTRA_TEXT, query)
-            },
-            Intent(Intent.ACTION_VIEW, Uri.parse("https://gemini.google.com/app?q=$encoded")).apply {
-                setPackage(GOOGLE_APP)
-            },
+            Intent(Intent.ACTION_VIEW, deepLink).apply { setPackage(GEMINI_APP) },
             Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, query)
                 setPackage(GEMINI_APP)
             },
-            Intent(Intent.ACTION_VIEW, Uri.parse("https://gemini.google.com/app?q=$encoded")).apply {
-                setPackage(GEMINI_APP)
-            },
+            // Google app only via its Gemini deep link, never TEXT_ASSIST (which opens Search).
+            Intent(Intent.ACTION_VIEW, deepLink).apply { setPackage(GOOGLE_APP) },
+            Intent(Intent.ACTION_VIEW, deepLink),
         )
         for (attempt in attempts) {
             attempt.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             if (attempt.resolveActivity(context.packageManager) == null) continue
             try {
                 context.startActivity(attempt)
-                AgentLogStore.info("Question envoyée à l'app Gemini")
+                AgentLogStore.info("Question envoyée à Gemini")
                 return true
             } catch (error: Throwable) {
                 AgentLogStore.warn("Ouverture de Gemini impossible : ${error.message}")

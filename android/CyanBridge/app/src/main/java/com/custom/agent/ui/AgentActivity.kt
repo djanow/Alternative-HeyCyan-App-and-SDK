@@ -1830,8 +1830,8 @@ private fun ControlsTab(
 
         SectionTitle("Questions -> Gemini")
         SwitchRow(
-            "Utiliser l'app Gemini (expérimental)",
-            "Les questions générales ouvrent l'app Gemini avec le texte ; les commandes photo/OCR/notes restent sur Édit. Si l'app manque, le PC répond.",
+            "Ouvrir les questions dans Gemini",
+            "Les questions générales partent vers l'app Gemini ou gemini.google.com ; les commandes photo/OCR/notes restent sur Édit. Si Gemini manque, le PC répond.",
             geminiAppEnabled,
             onGeminiAppChange,
         )

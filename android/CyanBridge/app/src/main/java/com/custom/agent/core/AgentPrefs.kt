@@ -24,7 +24,7 @@ class AgentPrefs(context: Context) {
     val faceMemoryEnabled = MutableStateFlow(prefs.getBoolean(KEY_FACE_MEMORY, false))
     val sceneMemoryEnabled = MutableStateFlow(prefs.getBoolean(KEY_SCENE_MEMORY, false))
     val autoSpeakEnabled = MutableStateFlow(prefs.getBoolean(KEY_AUTO_SPEAK, true))
-    val geminiAppEnabled = MutableStateFlow(prefs.getBoolean(KEY_GEMINI_APP, false))
+    val geminiAppEnabled = MutableStateFlow(prefs.getBoolean(KEY_GEMINI_APP, true))
     val skipMediaTranscription = MutableStateFlow(prefs.getBoolean(KEY_SKIP_MEDIA, true))
     val usePcTts = MutableStateFlow(prefs.getBoolean(KEY_USE_PC_TTS, true))
 
@@ -79,7 +79,7 @@ class AgentPrefs(context: Context) {
     /** One-time configuration for this personal fork: use the PC backend out of the box. */
     private fun configureForkDefaults() {
         val version = prefs.getInt(KEY_CONFIG_VERSION, 0)
-        if (version >= 3) return
+        if (version >= 4) return
         val editor = prefs.edit()
         if (version < 1) {
             editor.putBoolean(KEY_USE_REMOTE_VLM, true)
@@ -102,12 +102,15 @@ class AgentPrefs(context: Context) {
             }
         }
         if (version < 3) {
-            // Existing installs must stop opening Google for general questions, and the wake
-            // word must be on by default for an assistant that listens for "ok édit".
+            // The wake word must be on by default for an assistant that listens for "ok édit".
             editor.putBoolean(KEY_GEMINI_APP, false)
             editor.putBoolean(KEY_WAKE_WORD, true)
         }
-        editor.putInt(KEY_CONFIG_VERSION, 3)
+        if (version < 4) {
+            // The hand-off now targets Gemini app/web, never the Google Search entry point.
+            editor.putBoolean(KEY_GEMINI_APP, true)
+        }
+        editor.putInt(KEY_CONFIG_VERSION, 4)
         editor.apply()
     }
 
