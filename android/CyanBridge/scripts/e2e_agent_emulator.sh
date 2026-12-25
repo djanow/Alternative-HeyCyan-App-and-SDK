@@ -77,6 +77,8 @@ pass "APK installed"
 "$ADB" shell pm clear "$PKG" >/dev/null
 pass "app data cleared"
 "$ADB" shell pm grant "$PKG" android.permission.RECORD_AUDIO >/dev/null 2>&1 || true
+"$ADB" shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$PKG" | grep -q 'AgentActivity' || fail "Édit n'est pas le lanceur"
+pass "Édit is the only launcher"
 
 "$ADB" logcat -c
 "$ADB" shell am force-stop "$PKG"
